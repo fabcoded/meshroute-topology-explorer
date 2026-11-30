@@ -1,6 +1,6 @@
 # Quality trend
 
-Latest run 2026-11-23 on `5f65a3f99`; one line per weekly run in `quality.jsonl`.
+Latest run 2026-11-30 on `5f65a3f99`; one line per weekly run in `quality.jsonl`.
 
 | Target | Now | Last week | Last month | Goal | Status |
 |---|---|---|---|---|---|
@@ -14,5 +14,5 @@ Latest run 2026-11-23 on `5f65a3f99`; one line per weekly run in `quality.jsonl`
 | Type findings, JS (tsc checkJs) | 75 | 75 | - | falling, never rising | ok |
 | Licence violations (allowlist) | 0 | 0 | - | 0 | ok |
 | Spelling findings (typos) | 0 | 0 | - | 0 | ok |
-| Unused JS exports and files (knip) | 67 | 68 | - | falling, never rising | ok |
-| check.py (s) | 37.0 | 28.0 | - | < 120 | ok |
+| Unused JS exports and files (knip) | 67 | 67 | - | falling, never rising | ok |
+| check.py (s) | 24.0 | 37.0 | - | < 120 | ok |
