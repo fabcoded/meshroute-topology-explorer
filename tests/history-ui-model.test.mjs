@@ -250,6 +250,7 @@ test("Thread pill: average, last packet and LQI, one line each as on the map; a 
   assert.equal(entryText([3, -75, null]), "avg −75\nLQI 3", "a record from before #38");
   assert.equal(entryText([1, null, null]), "LQI 1", "what a border router told the device");
   assert.equal(entryText([null, null, -80]), "last −80");
+  assert.equal(entryText([null, null, null]), "?", "never an empty label");
   assert.equal(entryText(null), "?");
   assert.deepEqual([ENGINES.thread.history.walks, ENGINES.thread.history.lqiMax, ENGINES.zigbee.history.walks, ENGINES.zigbee.history.lqiMax], [false, 3, true, 255]);
   const tl = { a: "a", b: "b", points: [{ t: 1, index: 0, aHearsB: [3, -75, -76], bHearsA: [2, -81, null] }], spans: [] };

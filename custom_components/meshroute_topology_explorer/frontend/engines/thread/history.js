@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 // What the path history needs of Thread (spec 5.8, 9.5, board M36): the window's text for a lane value (average, last
 // packet and link quality, one line each, as on the map), which devices have no history, and the History button's partner (#24). Pure. npm test
+
 /** Pill text of a lane value [lqi, rssi, last] as the records hold it, always every value whatever the map's switches
- *  say: "avg −75" over "last −77" over "LQI 3"; a value the record lacks has no line, no entry is "?". */
+ *  say: "avg −75" over "last −77" over "LQI 3"; a value the record lacks has no line, without any it is "?". */
 export function entryText(entry) {
-  if (!entry) return "?";
-  const line = (name, value) => (value === null || value === undefined ? [] : [`${name} ${String(value).replace("-", "−")}`]);
-  const [lqi, rssi, last] = entry;
-  return [...line("avg", rssi), ...line("last", last), ...line("LQI", lqi)].join("\n");
+  const [lqi, rssi, last] = entry || [null, null, null];
+  return [["avg", rssi], ["last", last], ["LQI", lqi]].filter(([, value]) => value !== null)
+    .map(([name, value]) => `${name} ${String(value).replace("-", "−")}`).join("\n") || "?";
 }
 
 /** Why what `device` hears can be in no record beyond the LQI it told others: "unread" where it is available and its
