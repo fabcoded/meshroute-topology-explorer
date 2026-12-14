@@ -583,10 +583,11 @@ Code: `frontend/engines/history-records.js`, `engines/zigbee/history.js`; input 
   or route link without a reading, LQI 0, too few readings) is never the weakest; never chosen by raw LQI.
 - **Span:** consecutive records with identical there and back hop lists (for a stopped walk, with its reason). A span
   carries min, mean and max rank per hop; its weakest hop is the one with the lowest mean.
-- **Lane series:** per direction `[t, lqi(, rssi)]`, `[t, null]` where a record lacks the entry; a window centred on a
-  record (+-48 h) or the last 48 h; the first record with the entry tells when the lane appears.
-- **Thread**: lane values per direction (LQI, RSSI), no walk; routes in the history and the window's Route tab
-  [later, #11].
+- **Lane series:** per direction `[t, lqi, rssi, last]`, null where a record lacks the value (all three where it lacks
+  the entry); a window centred on a record (+-48 h) or the last 48 h; the first record with the entry tells when the
+  lane appears.
+- **Thread**: lane values per direction (LQI, average RSSI, last packet's RSSI), no walk; routes in the history and the
+  window's Route tab [later, #11].
 - **Limits:** the recorder leaves out entries without a readable LQI, so such a neighbour does not count as listed for
   a direct delivery; an address change since the record is not seen; a record that truly has no parents looks like an older one and falls back to the live parents.
 
@@ -1305,23 +1306,43 @@ and a delete wins over a read still under way. Unavailable devices' tables are s
 
 - **Files:** `/config/.storage/meshroute_topology_explorer_history/<network id, URL-quoted>.<UTC day>.jsonl`, append only,
   one file per network and day; writing and reading run in the executor. Lines: `{"k":[keys]}` extends the file's key
-  table; `{"t":epoch,"e":[[receiver,sender,lqi(,rssi)]],"r":[[holder,destination,next hop,status]],"l":[[device,[relays]]],"p":[[child,parent]]}`
+  table; `{"t":epoch,"e":[[receiver,sender,lqi,rssi,last]],"r":[[holder,destination,next hop,status]],"l":[[device,[relays]]],"p":[[child,parent]]}`
   is a record (`r`, `l`, `p` left out when empty); `{"t":epoch}` alone repeats the previous record. The first record of a file is
-  full. Keys: IEEE (Zigbee), the Thread adapter's key (extended address, else `thread:<node id>`); a network address no
+  full. In `e`, `rssi` is the average and `last` the last packet's RSSI in dBm (Thread); a value not read is null, nulls
+  at the end are left out: `[r,s,lqi]`, `[r,s,lqi,rssi]`, `[r,s,lqi,rssi,last]`, `[r,s,lqi,null,last]`. Records
+  written before #38 have no `last`, and a panel from before it ignores it. Keys: IEEE (Zigbee), the Thread adapter's key (extended address, else `thread:<node id>`); a network address no
   device holds stays text (`0x2B82`). Receiver = the device whose table reports the value (it hears the sender). Status =
   ZHA's route status text. `p` holds the parents of end devices (4.5): a holder's neighbour entry with relationship "Child" and device type
   EndDevice gives [that device, the holder]; a router's own join parent is not one. Available devices only, duplicates
   merged; a child with stale entries can show two parents.
+- **Thread values** (#38): nodes, keys, availability and time come from `matter/network_topology`, the values also from
+  the Thread tables in Home Assistant's Matter client (3.2, read in memory, no radio traffic). One direction has one
+  entry, the first of these that applies:
+  1. The receiver is available and its neighbour table lists the sender: `averageRssi`, `lastRssi` and `lqi` of that
+     entry. An entry without a valid value gives none.
+  2. The topology's reading of that direction (LQI and one RSSI, stored as the average).
+  3. The receiver has no readable neighbour table (a border router outside Matter, a table not reported): the LQI it
+     told the sender, from the sender's route entry (`LQIOut` 1 to 3 with `LinkEstablished`, sender and receiver
+     available), without RSSI. Where the receiver's table was read and only lacks the sender, nothing is recorded, although
+     the map shows that LQI there (3.2).
+
+  An RSSI counts from -128 to -1 dBm. 0, positive values and 127 are no value: OpenThread counts a packet without a
+  measured strength as 0. LQI 0 is recorded only beside a valid RSSI. Where the tables cannot be read, 2 alone is
+  recorded; if Home Assistant's internals changed, that is Thread's problem in `history/info`, as it costs every
+  last packet from then on.
 - **Dedupe:** the whole record (neighbours, routes, relays, parents) is compared with the previous one, kept in memory per network
   (restored from today's file after a restart).
 - **Retention:** day files that ended more than "Keep for" days ago are deleted (also while recording is off). Removing the
   integration deletes the folder; turning recording off does not.
 - **Size:** the owner's Zigbee network (47 devices, 649 neighbour entries, 153 routing entries) is about 10 KB per full
   record (about 7 KB for the neighbour entries, parent links add about 0.3 KB), so at most about 2.4 MB for 30 days at ZHA's default of 240 min with every record changed;
-  unchanged records cost a line.
+  unchanged records cost a line. Thread for 90 days at one read every 4 hours: about 160 KB for 15 devices and 650 KB for
+  60 with the tables changing once a day (the Matter server's usual read, 3.2), at most about 390 KB and 1.65 MB with
+  every record changed; a fifth to a quarter of it is the last packets and the told LQI.
 - **Commands (administrators):** `meshroute_topology_explorer/history/series` (`network`, `sender`, `receiver`, `since`
-  epoch seconds) returns `{sender_to_receiver, receiver_to_sender}`, lists of `[time, lqi(, rssi)]` (the receiver's table
-  value for the sender, and the reverse; a record without the entry gives no point); `history/records` (`network`, `since`,
+  epoch seconds) returns `{sender_to_receiver, receiver_to_sender}`, lists of `[time, lqi, rssi, last]` with the nulls at the
+  end left out as in the files (the receiver's table value for the sender, and the reverse; a record without the entry
+  gives no point); `history/records` (`network`, `since`,
   optional `until`) returns `{k, records}` in the file format with one key table over the range, the first record full;
   `history/info` returns `{records, first, last, bytes, problems, last_error, record, keep_days, zha_scan_period, zha_scan_enabled, follow_mode, scan_state, last_forced_scan, forced_scan_note}`; `problems` is `{zha, thread}`, each source's last problem or null (the panel's source keys), `last_error` both joined (kept for older readers). The UI (9.5) reads `record`, `keep_days` and `problems` by the shown network's source.
 
