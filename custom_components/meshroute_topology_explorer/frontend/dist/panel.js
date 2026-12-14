@@ -15068,7 +15068,7 @@ dialog.history-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .hist-tabs, .hist-ranges, .hist-switch, .hist-seg { display: inline-flex; border: 1px solid var(--mte-outline); border-radius: 18px; overflow: hidden; }
 .htab, .seg { min-height: 32px; padding: 0 14px; border: none; background: none; color: var(--mte-fg); font: inherit; font-size: 13px; cursor: pointer; }
 .htab.on, .seg.on { background: var(--mte-fg); color: var(--mte-card); }
-.seg.static { cursor: default; }
+.seg.static { display: flex; align-items: center; cursor: default; }
 .hist-ranges:empty { display: none; }
 .hist-body { flex: 1; min-height: 0; overflow: auto; padding: 0 20px 18px; }
 .hist-dir h4 { margin: 12px 0 2px; display: flex; align-items: baseline; gap: 6px; }
