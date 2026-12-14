@@ -25,6 +25,7 @@
 // - Routers are keyed by extended address; router IDs are reassigned, so they are mapped per read.
 // - No `Age` field is used as the age of a value: the route table's wraps every 256 s.
 import { extAddress } from "./from-matter.js";
+import { entryValues, heard, offline } from "./reception.js";
 
 /** The weakest hop is marked (red) only below this link quality (owner 2026-11-09, rev11a): with every hop at LQI 3
  *  nothing is weak; Details still name the weakest hop. */
@@ -48,24 +49,15 @@ export function linkCost(lq) {
 const int = (v) => (Number.isInteger(v) ? v : null);
 const routerRole = (role) => role === 5 || role === 6; // RoutingRoleEnum: router, leader
 const endRole = (role) => role === 2 || role === 3 || role === 4; // sleepy end device, end device, REED
-const validRssi = (v) => (typeof v === "number" && v >= -128 && v <= 10 && v !== 127 ? v : null);
-
-/** RSSI of a neighbour entry: the average, or the last frame's where the entry is a sleepy child or the average is
- *  missing (issue #11: a sleepy child's average may not be maintained, -13 dBm next to a last -42 dBm). */
-function entryRssi(n) {
-  const average = validRssi(n.averageRssi);
-  const last = validRssi(n.lastRssi);
-  if (n.isChild === true && n.rxOnWhenIdle === false) return last ?? average;
-  return average ?? last;
-}
 
 /** The tables of the answer per device id: { id, role ("router" | "end device" | null), available, routerId, routes
  *  (by device id: { routerId, nextHop, pathCost, lqiIn, lqiOut, linked }), byRouterId (router ID -> device id within
- *  this table, null where two entries claim one), neighbours (by device id: { lqi, rssi, child }), rloc16,
+ *  this table, null where two entries claim one), neighbours (by device id: reception.js entryValues), rloc16,
  *  times ({ neighbours, routes }: when the Matter server read each table, { lo, hi } in ms, lo null where unknown, or
- *  null) }, plus the router ID map of all tables and its conflicts, the check's time (readAt) and the observer's
- *  period (observeMs). Devices are matched by
- *  Matter node id, table entries by extended address. */
+ *  null) }, plus the router ID map of all tables and its conflicts, the check's time (readAt), the observer's
+ *  period (observeMs), and what reception.js heard falls back to: the devices by id and the snapshot's readings
+ *  (by "hearer|sender"). Devices are matched by Matter node id, table entries by extended address. Without an answer
+ *  (null) there are no holders. network: { devices, readings }. */
 export function readTables(network, answer) {
   const byNode = new Map(network.devices.filter((d) => d.nodeId !== null).map((d) => [d.nodeId, d]));
   const holders = new Map();
@@ -88,7 +80,8 @@ export function readTables(network, answer) {
   for (const r of conflicts) idOfRouter.delete(r);
   const seconds = (v) => (typeof v === "number" && Number.isFinite(v) ? v * 1000 : null);
   return { holders, idOfRouter, conflicts, readAt: seconds(answer && answer.read_at),
-    observeMs: seconds(answer && answer.observe_seconds) };
+    observeMs: seconds(answer && answer.observe_seconds), devices: new Map(network.devices.map((d) => [d.id, d])),
+    snapshot: new Map((network.readings || []).map((r) => [`${r.reporter}|${r.subject}`, r])) };
 }
 
 /** A device's entry of readTables before its tables are read: role, availability, RLOC16, the tables' read times. */
@@ -131,12 +124,12 @@ function addRoute(holder, id, routerId, e, claim) {
   }
 }
 
-/** A neighbour table by device id: { lqi, rssi, child }. */
+/** A neighbour table by device id. */
 function neighbourMap(table) {
   const neighbours = new Map();
   for (const n of table) {
     const id = extAddress(n && n.extAddress);
-    if (id) neighbours.set(id, { lqi: int(n.lqi), rssi: entryRssi(n), child: n.isChild === true });
+    if (id) neighbours.set(id, entryValues(n));
   }
   return neighbours;
 }
@@ -165,19 +158,6 @@ export function parentOf(tables, network, id) {
   }
   const d = network.devices.find((x) => x.id === id);
   return d && d.parent ? { id: d.parent, source: "snapshot" } : null;
-}
-
-/** What `hearer` hears of `sender`: { lqi, rssi, source } from the hearer's neighbour table ("neighbours"), else the
- *  link quality the hearer reported to the sender (the sender's route entry's LQI out, "lqi out"; no RSSI), else
- *  unknown (source null). */
-export function heard(tables, sender, hearer) {
-  const h = tables.holders.get(hearer);
-  const n = h && h.neighbours && h.neighbours.get(sender);
-  if (n && (n.lqi !== null || n.rssi !== null)) return { lqi: n.lqi, rssi: n.rssi, source: "neighbours" };
-  const s = tables.holders.get(sender);
-  const e = s && s.routes && s.routes.get(hearer);
-  if (e && e.lqiOut !== null && e.lqiOut > 0) return { lqi: e.lqiOut, rssi: null, source: "lqi out" };
-  return { lqi: null, rssi: null, source: null };
 }
 
 /** Cost of the link from router `from` to router `to` as `from` counts it (lower of LQI in and out of its entry), or
@@ -234,25 +214,18 @@ function routerById(tables, h, rid) {
   return tables.conflicts.has(rid) ? null : tables.idOfRouter.get(rid) ?? null;
 }
 
-/** Whether device `id` is offline: Home Assistant's availability (snapshot) or the Matter client's (tables). */
-function offline(tables, network, id) {
-  const h = tables.holders.get(id);
-  if (h && h.available === false) return true;
-  const d = network.devices.find((x) => x.id === id);
-  return Boolean(d && d.available === false);
-}
-
-/** One hop sender -> receiver with what the receiver hears, its cost as the sender counts it, and its marks. */
+/** One hop sender -> receiver with what the receiver hears (reception.js), its cost as the sender counts it, and its
+ *  marks. */
 function hop(tables, from, to, cost, extra = {}) {
   return { from, to, cost, ...heard(tables, from, to), derived: false, decided: "table", alternative: null, ...extra };
 }
 
 /** Walk from router `start` to router `goal` by each router's own decision; returns { hops, complete, reason, at }.
  *  An offline router stops it there ("offline"), the goal included. */
-function routerWalk(tables, network, start, goal, hops, seen) {
+function routerWalk(tables, start, goal, hops, seen) {
   let at = start;
   while (at !== goal) {
-    if (offline(tables, network, at)) return { complete: false, reason: "offline", at };
+    if (offline(tables, at)) return { complete: false, reason: "offline", at };
     if (hops.length >= MAX_HOPS) return { complete: false, reason: "loop", at };
     const step = nextHop(tables, at, goal);
     if (!step.next) return { complete: false, reason: step.reason, at };
@@ -261,14 +234,14 @@ function routerWalk(tables, network, start, goal, hops, seen) {
     seen.add(step.next);
     at = step.next;
   }
-  if (offline(tables, network, at)) return { complete: false, reason: "offline", at };
+  if (offline(tables, at)) return { complete: false, reason: "offline", at };
   return { complete: true, reason: null, at };
 }
 
 const sum = (hops) => (hops.every((x) => typeof x.cost === "number") ? hops.reduce((a, x) => a + x.cost, 0) : null);
 
-/** Weakest hop of a list: the lowest LQI at its receiver, ties by the weaker RSSI (a hop without RSSI never wins a
- *  tie), then the first; null when no hop has a link quality. Index into hops. */
+/** Weakest hop of a list: the lowest LQI at its receiver, ties by the weaker average RSSI (a hop without one never
+ *  wins a tie), then the first; null when no hop has a link quality. Index into hops. */
 export function weakestHop(hops) {
   let best = -1;
   hops.forEach((x, i) => {
@@ -293,7 +266,7 @@ export function route(tables, network, id, br) {
   if (!device || !tables.holders.size) return { ...out, there: { ...there, reason: "no_tables" }, back: null };
   const isEnd = device.role === "end device";
   wayThere(tables, network, out, isEnd);
-  wayBack(tables, network, out, isEnd);
+  wayBack(tables, out, isEnd);
   return out;
 }
 
@@ -303,7 +276,7 @@ function wayThere(tables, network, out, isEnd) {
   const { from: id, to: br, there } = out;
   const seen = new Set([id]);
   let start = id;
-  if (offline(tables, network, id)) Object.assign(there, { reason: "offline" });
+  if (offline(tables, id)) Object.assign(there, { reason: "offline" });
   else if (isEnd) {
     const parent = parentOf(tables, network, id);
     out.parent = parent;
@@ -314,14 +287,14 @@ function wayThere(tables, network, out, isEnd) {
       start = parent.id;
     }
   }
-  if (!there.reason) Object.assign(there, routerWalk(tables, network, start, br, there.hops, seen));
+  if (!there.reason) Object.assign(there, routerWalk(tables, start, br, there.hops, seen));
   there.cost = there.complete ? sum(there.hops) : null;
   there.weakest = weakestHop(there.hops);
 }
 
 /** The way back of route (sets out.back): only after a complete way there; the border router's first hop
  *  (firstHopBack), then the rest (restBack). */
-function wayBack(tables, network, out, isEnd) {
+function wayBack(tables, out, isEnd) {
   const { from: id, to: br, there } = out;
   const back = { hops: [], complete: false, reason: null, at: br };
   out.back = back;
@@ -331,7 +304,7 @@ function wayBack(tables, network, out, isEnd) {
     const last = there.hops[there.hops.length - 1];
     const target = isEnd ? out.parent.id : id;
     firstHopBack(tables, out, target, last);
-    restBack(tables, network, out, target, isEnd);
+    restBack(tables, out, target, isEnd);
   }
   back.cost = back.complete ? sum(back.hops) : null;
   back.weakest = weakestHop(back.hops);
@@ -354,12 +327,12 @@ function firstHopBack(tables, out, target, last) {
 }
 
 /** The way back after the first hop: each router's own decision to `target`, then a parent's hop to its child. */
-function restBack(tables, network, out, target, isEnd) {
+function restBack(tables, out, target, isEnd) {
   const { from: id, to: br, back } = out;
   const reached = back.hops.length ? back.hops[0].to : null; // null: stopped at the border router
   if (reached === id) Object.assign(back, { complete: true, at: id });
   else if (reached) {
-    Object.assign(back, routerWalk(tables, network, reached, target, back.hops, new Set([br, reached])));
+    Object.assign(back, routerWalk(tables, reached, target, back.hops, new Set([br, reached])));
     if (back.complete && isEnd) {
       back.hops.push(hop(tables, target, id, childCost(tables, target, id), { decided: "child" }));
       back.at = id;
@@ -386,14 +359,12 @@ function childCost(tables, parent, child) {
   return n && n.lqi !== null ? linkCost(n.lqi) : null;
 }
 
-/** Routing of a Thread network, or null without tables: { tables, borderRouters (ids), defaultRoute(id) (the route to
- *  the border router with the lowest complete path cost, else to the first border router by label; null for a
+/** Routing of a Thread network over its tables (readTables): { tables, borderRouters (ids), defaultRoute(id) (the route
+ *  to the border router with the lowest complete path cost, else to the first border router by label; null for a
  *  border router or without one), routeTo(id, br) }. Routes are computed on demand and cached. A border router only
  *  Home Assistant's Thread integration lists (inTopology false, #20) is no destination and has no route (owner
  *  2026-11-13): the routes stay those to the snapshot's border routers. */
-export function buildRouting(network, answer) {
-  if (!answer || !Array.isArray(answer.nodes)) return null;
-  const tables = readTables(network, answer);
+export function buildRouting(network, tables) {
   const label = (id) => (network.devices.find((d) => d.id === id) || { label: id }).label;
   const anyBorderRouter = network.devices.filter((d) => d.role === "border router");
   const borderRouters = anyBorderRouter.filter((d) => d.inTopology !== false).map((d) => d.id)

@@ -2,13 +2,13 @@
 // What a Thread map draws (spec 3.2, 4.6, 7.1): the overview draws every lane with a class, parent links solid
 // ("parent", the end device's lane to its parent above the parent's lane back) and measured neighbours dashed
 // ("neighbour"); debug mode every lane. A click on a device with a route (routes.js, from the Matter cache's tables)
-// shows its route to the default border router there and back, each hop with what its receiver hears (RSSI over
-// LQI), hop numbers on the way there, the weakest hop per direction marked below LQI 3, a derived hop dash-dot; every other lane
-// stays in grey with its value (board M40 A), and the View option "unused routes" adds the alternatives the routers
-// hold but do not use, dash-dot in grey. Without a route a click shows the device's own lanes with their values and the glyph
+// shows its route to the default border router there and back, each hop with what its receiver hears (one line per
+// value the View tab shows, #36), hop numbers on the way there, the weakest hop per direction marked below LQI 3, a
+// derived hop dash-dot; every other lane stays in grey with its values (board M40 A), and the View option "unused
+// routes" adds the alternatives the routers hold but do not use, dash-dot in grey. Without a route a click shows the device's own lanes with their values and the glyph
 // of each own direction without a reading. The shared renderer (graph/renderer.js) strokes the looks.
 // Pure. npm test
-import { classifyLanes } from "./lanes.js";
+import { classifyLanes, labelText } from "./lanes.js";
 import { markedWeak } from "./routes.js";
 import { TEXTS } from "./texts.js";
 
@@ -33,12 +33,17 @@ export function lanes(network) {
     ({ pair, sender, hearer, dir, meaning: { toParent, fromParent } })) };
 }
 
+/** Whether a direction's value comes from its receiver's own table. Only then it draws a lane of its own in the overview
+ *  and on the links beside a route: the link quality a border router told its neighbours adds no lane there (owner
+ *  2026-12-14); it fills the place of "?" or "Parent" on a device's own lanes. */
+const ownReading = (dir) => Boolean(dir) && dir.state === "measured" && dir.source !== "lqi out";
+
 /** The class of every lane, once per scene (idempotent): parent where it is a parent link, neighbour where the
- *  direction was measured, else none. */
+ *  receiver's own table gives a value, else none. */
 export function classify(scene) {
   if (scene.classes) return scene;
   scene.classes = scene.lanes.map((l) => (l.toParent || l.fromParent ? "parent"
-    : l.dir && l.dir.state === "measured" ? "neighbour" : null));
+    : ownReading(l.dir) ? "neighbour" : null));
   scene.lookCache = new Map();
   return scene;
 }
@@ -82,9 +87,12 @@ export function overview(scene, view) {
   return scene.lookCache.get(key);
 }
 
+/** The class of lane `li` among a focused device's own: the overview's, else neighbour where any value is known. */
+const ownClass = (scene, li) => scene.classes[li] || (scene.lanes[li].dir?.state === "measured" ? "neighbour" : null);
+
 /** The focus of device i. Selected with a route (view.selected === i): routeFocus. Otherwise its own lanes, each
- *  with its class and value, and the glyph of each own direction without a reading (the renderer draws them on
- *  click). { hops: [{ s, h, dir, cls, stroke, rank, assumed, predicted }], ends: [], glyphs: [{ s, h, dir }], nodes:
+ *  with its class and value (a direction known only from the told link quality looks like a measured neighbour), and
+ *  the glyph of each own direction without a value (the renderer draws them on click). { hops: [{ s, h, dir, cls, stroke, rank, assumed, predicted }], ends: [], glyphs: [{ s, h, dir }], nodes:
  *  Set (i and its partners), band: null }. */
 export function focus(scene, i, view = {}) {
   classify(scene);
@@ -100,21 +108,17 @@ export function focus(scene, i, view = {}) {
     nodes.add(pair.b);
     for (const li of pair.lanes) {
       const lane = scene.lanes[li];
-      if (!scene.classes[li]) glyphs.push({ s: lane.s, h: lane.h, dir: lane.dir });
-      else hops.push({ s: lane.s, h: lane.h, dir: lane.dir, ...look(scene.classes[li], lane.toParent) });
+      const cls = ownClass(scene, li);
+      if (!cls) glyphs.push({ s: lane.s, h: lane.h, dir: lane.dir });
+      else hops.push({ s: lane.s, h: lane.h, dir: lane.dir, ...look(cls, lane.toParent) });
     }
   }
-  return { hops, ends: [], glyphs, nodes, band: null };
-}
-
-/** Two numbers of a hop as its receiver hears it: RSSI over LQI, "– dBm" where no RSSI was read (board M38). */
-export function hopText(x) {
-  const rssi = typeof x.rssi === "number" ? `${String(x.rssi).replace("-", "−")} dBm` : "– dBm";
-  return `${rssi}\nLQI ${typeof x.lqi === "number" ? x.lqi : "?"}`;
+  // separate: labels of several lines on both lanes of a short link would cover each other (routeFocus).
+  return { hops, ends: [], glyphs, nodes, band: null, separate: true };
 }
 
 /** The selection's route (routes.js route) on the map: there and back, each hop on the lane of its direction with
- *  its two numbers, the way there numbered, the weakest hop of each direction marked (weak), a derived hop dash-dot
+ *  its values (lanes.js labelText; view: which lines), the way there numbered, the weakest hop of each direction marked (weak), a derived hop dash-dot
  *  (assumed); a route that stops ends in a stem towards its goal. Every other lane with a reading keeps its value in
  *  grey (cls "context", board M40 A); with view.unusedRoutes each route hop's unused alternative is drawn dashed
  *  with its cost (cls "unused"). Every device stays undimmed; `separate` asks the renderer to keep every value apart. */
@@ -127,18 +131,17 @@ export function routeFocus(scene, i, r, view = {}) {
     const h = at(x.to);
     if (s === undefined || h === undefined) return;
     used.add(`${s}>${h}`);
-    const dir = { state: x.lqi !== null || x.rssi !== null ? "measured" : "unknown", lqi: x.lqi, rssi: x.rssi,
-      rating: null, reason: null };
-    hops.push({ s, h, dir, cls: "route", stroke: x.derived ? "dashdot" : "solid", weight: "strong", rank: 5,
-      assumed: x.derived, predicted: false, text: hopText(x), ...extra });
+    hops.push({ s, h, dir: { state: x.source ? "measured" : "unknown", rating: null, reason: x.reason }, cls: "route",
+      stroke: x.derived ? "dashdot" : "solid", weight: "strong", rank: 5, assumed: x.derived, predicted: false,
+      text: labelText(x, view), ...extra });
   };
   r.there.hops.forEach((x, k) => add(x, { number: k + 1, weak: k === r.there.weakest && markedWeak(x) }));
   if (r.back) r.back.hops.forEach((x, k) => add(x, { weak: k === r.back.weakest && markedWeak(x) }));
   if (view.unusedRoutes) addUnused(scene, r, at, used, hops);
   for (const lane of scene.lanes) {
-    if (used.has(lane.key) || !lane.dir || lane.dir.state !== "measured") continue;
+    if (used.has(lane.key) || !ownReading(lane.dir)) continue;
     hops.push({ s: lane.s, h: lane.h, dir: lane.dir, cls: "context", stroke: "solid", weight: "thin", rank: 0,
-      assumed: false, predicted: false, muted: true, context: true, text: hopText(lane.dir) });
+      assumed: false, predicted: false, muted: true, context: true, text: labelText(lane.dir, view) });
   }
   const ends = routeEnds(r, i, at);
   // separate: every value of the route readable (owner, board M38): the renderer keeps them apart from each other and

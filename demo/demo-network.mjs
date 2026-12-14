@@ -8,7 +8,8 @@
 // unplugged (stale routes remain); terrace light off at night with the shed plug and motion sensor behind it; office
 // plug answers no table request; the microwave lowers the kitchen links at mealtimes.
 // Thread: 10 routers, 2 border routers, 13 sleepy devices. Weak freezer link through the garage wall; upper floor only
-// via the landing light strip; the terrace plug's tables are 20 hours old.
+// via the landing light strip; the terrace plug's tables are 20 hours old; the bedside button reports an average that is
+// far too good, as some battery devices do, and an LQI computed from it (#36).
 
 const HOUR = 3600;
 
@@ -307,11 +308,11 @@ const TLINKS = [
   ["FZ", "TP", [-62, 3], [-64, 3]], ["DP", "TP", [-94, 1], [-96, 1]],
 ];
 /** What each side of a parent link hears: [rssi of the child at the parent, LQI], [rssi of the parent at the child,
- *  LQI]. */
+ *  LQI, the last packet's rssi where it differs from the average]. */
 const TCHILD = {
   VL: [[-52, 3], [-50, 3]], VO: [[-47, 3], [-46, 3]], VB: [[-55, 3], [-53, 3]], VK: [[-51, 3], [-49, 3]],
   VT: [[-93, 1], [-92, 1]], WL: [[-58, 3], [-57, 3]], WB: [[-61, 3], [-60, 3]], WK: [[-64, 3], [-62, 3]],
-  BK: [[-66, 3], [-65, 3]], OC: [[-40, 3], [-39, 3]], GM: [[-82, 2], [-84, 2]], BN: [[-83, 2], [-82, 2]],
+  BK: [[-66, 3], [-65, 3]], OC: [[-40, 3], [-39, 3]], GM: [[-82, 2], [-84, 2]], BN: [[-83, 2], [-12, 3, -82]],
   LK: [[-84, 2], [-86, 2]],
 };
 const LQ_COST = { 3: 1, 2: 2, 1: 4 };
@@ -353,9 +354,9 @@ function routeTable(h, cost) {
   });
 }
 
-const neighbour = (sender, [rssi, lqi], child = false) => ({
+const neighbour = (sender, [rssi, lqi, last = rssi], child = false) => ({
   extAddress: tExt(sender), age: 30, rloc16: 0, linkFrameCounter: 5, mleFrameCounter: 2, lqi, averageRssi: rssi,
-  lastRssi: rssi, frameErrorRate: 0, messageErrorRate: 0, rxOnWhenIdle: !child, fullThreadDevice: !child,
+  lastRssi: last, frameErrorRate: 0, messageErrorRate: 0, rxOnWhenIdle: !child, fullThreadDevice: !child,
   fullNetworkData: !child, isChild: child,
 });
 const readBetween = (hi, lo = hi - 600) => ({ neighbor_table: { lo, hi }, route_table: { lo, hi } });

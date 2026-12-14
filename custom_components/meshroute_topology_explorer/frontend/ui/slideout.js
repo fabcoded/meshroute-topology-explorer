@@ -43,8 +43,8 @@ export class Slideout {
   /** A render of the Details starts: whatever is not offered again before end() goes away. */
   begin() { this.seen = false; }
 
-  /** The engine's content for device `key`: { key, title, closeLabel, infoLabel, info (texts of "About these values"),
-   *  sections (nodes), minWidth (the width its widest table needs without scrolling sideways), openers: { tables (the
+  /** The engine's content for device `key`: { key, title, closeLabel, infoLabel, info ("About these values": texts,
+   *  each a paragraph, and nodes), sections (nodes), minWidth (the width its widest table needs without scrolling sideways), openers: { tables (the
    *  "Tables" button), and each "i" button by name } }. Refreshed in place while open for the same key; another key
    *  closes it (focus that was inside goes to this offer's buttons). */
   offer(spec) {
@@ -138,7 +138,7 @@ export class Slideout {
     this.summary = s.info.length ? h("summary", { text: s.infoLabel }) : null;
     const info = this.summary ? h("details", { class: "slideout-info", open: this.infoOpen,
       on: { toggle: (e) => { this.infoOpen = e.currentTarget.open; this._expanded(); } } },
-    this.summary, ...s.info.map((text) => h("p", { class: "small", text }))) : null;
+    this.summary, ...s.info.map((x) => (typeof x === "string" ? h("p", { class: "small", text: x }) : x))) : null;
     this.body.replaceChildren(...[info, ...s.sections].filter(Boolean));
     if (at >= 0 && focusable()[at]) focusable()[at].focus();
   }
