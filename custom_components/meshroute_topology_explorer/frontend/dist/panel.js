@@ -12898,7 +12898,7 @@ function table(ctx, model) {
   const head = [h("tr", {}, th(ctx.t("history.lane_col_time"), { scope: "col", rowSpan: grouped ? 2 : 1 }),
     directions.map((d) => (grouped ? th(hears(ctx, d), { scope: "colgroup", colSpan: columns(d).length }) : th(hears(ctx, d), { scope: "col" }))))];
   if (grouped) head.push(h("tr", {}, directions.map((d) => columns(d).map((name, i) => th(ctx.t(`history.lane_col_${name}`), { scope: "col", class: i ? "" : "first" })))));
-  const cell = (v, i) => h("td", { class: i ? "num" : "num first", text: v === null ? "–" : String(v).replace("-", "−") });
+  const cell = (v, i) => h("td", { class: grouped && !i ? "first" : "", text: v === null ? "–" : String(v).replace("-", "−") });
   const rows = model.records.map(({ t }, i) => h("tr", {}, h("td", { text: timeText(t, ctx.t.formatLocale, ctx.zone) }),
     directions.map((d) => columns(d).map((name, at) => cell(d[name][i][1], at)))));
   return h("div", { class: "scroll" }, h("table", { class: "hist-table" }, h("thead", {}, head), h("tbody", {}, rows)));
