@@ -288,6 +288,7 @@ th { color: var(--mte-muted); font-weight: 500; }
 /* Inside: the body's own scroll box would cut an outer outline. */
 .slideout-info > summary:focus-visible, .slideout .scroll:focus-visible { outline-offset: -2px; }
 .slideout-info p { margin: 4px 0 0; }
+.slideout-info h3 { margin: 10px 0 0; }
 .slideout-section { display: flex; flex-direction: column; gap: 6px; }
 .slideout-section .card-title { font-size: 14px; color: var(--mte-fg); }
 .slideout-table { font-size: 13px; border-collapse: collapse; width: 100%; }

@@ -679,6 +679,13 @@ const slideoutState = () => {
 const network = () => (el._network ? `source ${el._network.source}; devices ${el._network.devices.length}` : "source -; devices -")
   + `; pill ${(el.shadowRoot.querySelector(".pill-line") || {}).textContent || "-"}`;
 
+/** #36: the kinds of lines in the drawn labels of the selection's lanes ("avg,last,LQI"), or "-" without one. */
+const labelLines = () => {
+  const { paths } = (el._view && el._view.lastDraw) || {};
+  const lines = (paths ? paths.values : []).filter((v) => v.drawn).flatMap((v) => v.text.split("\n"));
+  return [...new Set(lines.map((line) => line.split(/\s/)[0]))].join(",") || "-";
+};
+
 /** One step of replay(): click, focus, width (#25), pill, key; wait and note do nothing here. */
 function runStep(root, op, arg) {
   if (op === "click") root.querySelector(arg).click();
@@ -722,7 +729,7 @@ async function replay() {
       + `greyed ${[...root.querySelectorAll('[role="menuitemradio"][aria-disabled="true"]')].map((n) => n.title).join(" / ") || "-"}; `
       + `message ${(root.querySelector(".message:not([hidden])") || {}).textContent || "-"}; `
       + `module ${panelModules()}; `
-      + `edges ${edges()}; routehops ${routeWidths()}; detailsbody ${detailsWidths()}; `
+      + `labels ${labelLines()}; edges ${edges()}; routehops ${routeWidths()}; detailsbody ${detailsWidths()}; `
       + `drawn ${el._view && el._view.lastDraw ? `${el._view.lastDraw.lanes} lanes ${JSON.stringify(el._view.lastDraw.classes)}` : "-"}`);
   }
   document.body.dataset.log = log.join(" | ");

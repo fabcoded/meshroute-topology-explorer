@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **All values of a Thread link on the map** (#36): a label has a line each for the average, the last packet and the
+  LQI, because some battery devices report an average that is far too good. Choose the lines in the View tab under
+  "Values on the map". Details and the label's card always show all values, and map, card, neighbours and route now
+  always agree. Device names step aside for the labels. **Fixed:** on a crowded map the label of one link could stand
+  beside another link; grey labels without a place of their own are now left out. Frontend only.
+- **Why a Thread value is missing** (#37): towards a border router the map shows the LQI with an i instead of "– dBm";
+  the label's card and the route card give the reason, and "About these values" says for each type of device which
+  values it can have. The route card notes where average and last packet are far apart, and an unavailable sleeping
+  device shows its last values with the day they were read. Frontend only.
+
 ## 0.3.1 – 2026-11-18
 
 - **Online demo** at https://fabcoded.github.io/meshroute-topology-explorer/ shows the panel on an invented house, in

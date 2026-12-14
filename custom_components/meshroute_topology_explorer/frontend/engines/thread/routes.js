@@ -313,7 +313,7 @@ function wayBack(tables, out, isEnd) {
 /** The border router's first hop back to `target` (the device or its parent), from its own table or mirrored. */
 function firstHopBack(tables, out, target, last) {
   const { to: br, back } = out;
-  // The border router's own choice is in its table, which the Matter cache does not hold (#12): its first hop back
+  // The border router's own choice is in its table, which the Matter cache does not hold: its first hop back
   // is the last hop there mirrored, at the same cost (link costs are symmetric in Thread). Only the choice and the
   // cost are derived; what the receiver hears is measured where its table was read. Where its table is there, it
   // decides like any router, and a table without a way stops the route (never mirrored).

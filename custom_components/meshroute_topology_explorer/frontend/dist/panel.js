@@ -6165,7 +6165,7 @@ function wayBack(tables, out, isEnd) {
 /** The border router's first hop back to `target` (the device or its parent), from its own table or mirrored. */
 function firstHopBack(tables, out, target, last) {
   const { to: br, back } = out;
-  // The border router's own choice is in its table, which the Matter cache does not hold (#12): its first hop back
+  // The border router's own choice is in its table, which the Matter cache does not hold: its first hop back
   // is the last hop there mirrored, at the same cost (link costs are symmetric in Thread). Only the choice and the
   // cost are derived; what the receiver hears is measured where its table was read. Where its table is there, it
   // decides like any router, and a table without a way stops the route (never mirrored).
@@ -6583,7 +6583,8 @@ function ageParts(time, now = Date.now()) {
 // of the three sub-tabs one stack of cards: the head (name, type · role · vendor model, the state), the route to the
 // default border router (hop list there and back, path cost, weakest hop, source and age of the tables; routes.js),
 // the neighbours with the reception in both directions (average, last packet and link quality 0-3, each measured by its
-// receiver; lanes.js valueText, the same everywhere), why a signal strength is missing (#37), parent or children, the findings, and the Thread facts (role, extended address, RLOC16, Matter node id,
+// receiver; lanes.js valueText, the same everywhere), why a signal strength is missing (#37), parent or children, the
+// findings, and the Thread facts (role, extended address, RLOC16, Matter node id,
 // the partition id and leader router ID as last read; a border router's advertised partition, #21). What the tables
 // panel beside the Details shows (#25: neighbours and route as tables, the explanations under "About these values")
 // is offered from here to the panel's shell (ui/slideout.js); where none can be offered the cards keep every
@@ -6881,8 +6882,9 @@ function weakestText(r, name, t) {
 }
 
 /** The width the tables panel's widest table, the five-column hop table, needs without scrolling sideways: its
- *  min-content width at 13 px (names and sources wrap, values do not), 424 px in headless Chromium on the dev page's
- *  routes sample with and without long names (2026-11-15). The shell adds its padding and scrollbar gutter. */
+ *  min-content width at 13 px, 424 px in headless Chromium on the dev page's routes sample with and without long names
+ *  (2026-11-15). Names and sources wrap, values only between their parts (three since #36, narrower than the two
+ *  measured together then). The shell adds its padding and scrollbar gutter. */
 const TABLES_MIN_WIDTH = 424;
 
 /** What the tables panel shows for device `d` (#25, owner 2026-11-15), as an offer to its shell (ui/slideout.js), or
@@ -6950,8 +6952,7 @@ function neighbourTable(rows, name, t, labelledBy) {
   return tableBox(labelledBy, "slideout-table", [t("details.tables_head_neighbour"), t("details.tables_head_hears"),
     t("details.tables_head_heard")], rows.map((r) => h("tr", {},
     h("th", { scope: "row" }, name(r.id), h("span", { class: "muted", text: neighbourMark(r, t) })),
-    h("td", {}, h("span", { class: "nowrap", text: valueText(r.hears) })),
-    h("td", {}, h("span", { class: "nowrap", text: valueText(r.heardBy) })))));
+    h("td", { text: valueText(r.hears) }), h("td", { text: valueText(r.heardBy) }))));
 }
 
 /** The five-column hop table (#25, as before #22; routeRows): number, hop (row header), there and back with the
@@ -6960,7 +6961,7 @@ function neighbourTable(rows, name, t, labelledBy) {
 function routeTable(rows, name, t, labelledBy) {
   if (!rows.length) return null;
   const td = (c, weak, derived) => h("td", { class: [weak ? "weak" : "", c && c.old ? "warn-text" : ""].filter(Boolean).join(" ") },
-    h("span", { class: "nowrap", text: valueText(c) }),
+    h("span", { text: valueText(c) }),
     derived ? h("span", { class: "tag", text: ` ${t("details.route_derived")}` }) : null,
     c && c.holder ? h("div", { class: "muted small source", text: sourceText(c, name, t) }) : null);
   return tableBox(labelledBy, "slideout-table hop-table", ["#", t("details.route_head_hop"), t("details.route_head_there"),
@@ -6994,7 +6995,7 @@ function routeList(rows, name, t) {
   const line = (label, c, weak, derived) => (c ? h("div", { class: weak ? "hop-line weak" : "hop-line" },
     h("span", { class: "muted", text: t(label) }), " ",
     h("div", { class: c.old ? "warn-text" : "" },
-      h("span", { class: "nowrap", text: valueText(c) }),
+      h("span", { text: valueText(c) }),
       derived ? h("span", { class: "tag", text: ` ${t("details.route_derived")}` }) : null,
       c.holder ? h("span", { class: "muted small", text: ` ${sourceText(c, name, t)}` }) : null)) : null);
   const cost = (row) => h("span", { class: "hop-cost" },
@@ -14789,6 +14790,7 @@ th { color: var(--mte-muted); font-weight: 500; }
 /* Inside: the body's own scroll box would cut an outer outline. */
 .slideout-info > summary:focus-visible, .slideout .scroll:focus-visible { outline-offset: -2px; }
 .slideout-info p { margin: 4px 0 0; }
+.slideout-info h3 { margin: 10px 0 0; }
 .slideout-section { display: flex; flex-direction: column; gap: 6px; }
 .slideout-section .card-title { font-size: 14px; color: var(--mte-fg); }
 .slideout-table { font-size: 13px; border-collapse: collapse; width: 100%; }

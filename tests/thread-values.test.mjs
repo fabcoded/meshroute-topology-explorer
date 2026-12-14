@@ -229,6 +229,27 @@ test("#36 the View tab: three checkboxes with the tables, no 'Last packet' witho
   assert.equal(ENGINES.zigbee.settings.keys.some((k) => k.startsWith("value")), false);
 });
 
+test("#36 a line switched off stays off after a reload: it is stored with the network's settings", async () => {
+  const { SettingsClient } = await import(`${F}ui/settings.js`);
+  let stored = null;
+  const callWS = async (msg) => {
+    if (msg.type.endsWith("/get")) return { settings: stored };
+    stored = msg.settings;
+    return {};
+  };
+  const open = async () => {
+    const client = new SettingsClient({ callWS, network: "thread-x", engineSettings: thread.settings, timers: { setTimeout: () => 0, clearTimeout() {} } });
+    await client.load();
+    return client;
+  };
+  const first = await open();
+  assert.equal(first.settings.valueAvg, true, "on by default");
+  first.update({ valueAvg: false });
+  await first.flush();
+  const again = (await open()).settings;
+  assert.deepEqual([again.valueAvg, again.valueLast, again.valueLqi], [false, true, true]);
+});
+
 test("#36 the legend's samples follow the switches and explain the i", () => {
   const rows = (view) => thread.legend({ foreground: "#000", muted: "#888" }, view).filter((e) => e.kind === "rx")
     .map((e) => [e.id, plain(e.sample.replaceAll("\n", " | "))]);
