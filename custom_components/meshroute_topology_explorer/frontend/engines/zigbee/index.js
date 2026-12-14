@@ -65,7 +65,7 @@ export const zigbee = Object.freeze({
   /** The path history window (ui/history-window.js): routes are walked from the routing tables; LQI 0 to 255. */
   history: Object.freeze({ walks: true, lqiMax: 255, entryText: null,
     /** End devices keep no neighbour table: what they hear is in no record. */
-    keepsNoTable: (device) => device.role === "end device",
+    noTable: (device) => (device.role === "end device" ? "end" : null),
     /** The role of the partner menu's first entry. */
     anchorRole: "coordinator",
     /** Every Zigbee device can be in a record: none is historyless. */

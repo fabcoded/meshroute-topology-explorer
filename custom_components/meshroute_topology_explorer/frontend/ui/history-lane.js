@@ -117,7 +117,7 @@ export function laneStrip({ ids, pair, deviceOf, theme, t }) {
   return h("div", { class: "hist-strip", role: "group" }, items);
 }
 
-/** The tab. ctx: { t, theme, lane (history.lane), lqiMax, keepsNoTable(device), deviceOf, labelOf, now, firstRecord, ids (route nodes), context,
+/** The tab. ctx: { t, theme, lane (history.lane), lqiMax, noTable(device), deviceOf, labelOf, now, firstRecord, ids (route nodes), context,
  *  fromRow, clickedText, windowKey, onWindow(key), state ({ table }), zone }. */
 export function renderLane(container, ctx) {
   const { t, lane, context } = ctx;
@@ -143,10 +143,13 @@ export function renderLane(container, ctx) {
       a: find(model.orange, tt), b: find(model.blue, tt) });
   };
   // A direction without a single value in the window says why, never a silent empty series: an end device keeps no
-  // neighbour table, so what it hears is not in any record.
-  const note = (receiver, sender, pts) => (pts.some((p) => p[1] !== null) ? null
-    : h("span", { class: "muted" }, ctx.keepsNoTable(ctx.deviceOf(receiver))
-      ? t("history.lane_no_values_end", { name: ctx.labelOf(receiver) }) : t("history.lane_no_values", { name: ctx.labelOf(receiver), other: ctx.labelOf(sender) })));
+  // neighbour table, a border router's cannot be read, so what they hear is not in any record.
+  const note = (receiver, sender, pts) => {
+    if (pts.some((p) => p[1] !== null)) return null;
+    const why = ctx.noTable(ctx.deviceOf(receiver));
+    return h("span", { class: "muted", text: t(why ? `history.lane_no_values_${why}` : "history.lane_no_values",
+      { name: ctx.labelOf(receiver), other: ctx.labelOf(sender) }) });
+  };
   const entry = (color, receiver, sender, pts) => h("span", { class: "hist-key" }, h("i", { class: "key", style: { background: color } }),
     t("history.lane_hears", { x: ctx.labelOf(sender), y: ctx.labelOf(receiver) }), note(receiver, sender, pts) ? [": ", note(receiver, sender, pts)] : null);
   const legend = h("div", { class: "hist-legend small" }, entry(colors.there, y, x, model.blue), entry(colors.back, x, y, model.orange));

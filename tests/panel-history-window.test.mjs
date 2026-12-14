@@ -334,3 +334,14 @@ for (const [name, net, values] of [["Zigbee", network, [200, 30]], ["Thread", th
     assert.deepEqual(columns[`${o.B} hears ${o.A}`], Array(3).fill(String(bHearsA)));
   });
 }
+
+test("#38: an empty direction says why: the receiver's table cannot be read, or it does not list the sender", async () => {
+  const id = (label) => threadNet.devices.find((d) => d.label === label).id;
+  const legend = (o) => text(find(o.w.el, (e) => cls(e) === "hist-legend small")[0]);
+  const times = [now - 7200, now - 5400, now - 3600];
+  const [lamp, border, other] = [id("Matter node 14"), id("OpenThread Border Router"), id("Matter node 15")];
+  const old = await openLane(threadNet, [lamp, border], times.map((t) => [t, [[0, 1, 3, -60]]]));
+  assert.match(legend(old), /hears Matter node 14: not recorded, because the table of OpenThread Border Router cannot be read/);
+  const unheard = await openLane(threadNet, [lamp, other], times.map((t) => [t, [[0, 1, 3, -60]]]));
+  assert.match(legend(unheard), /hears Matter node 14: no values: no record of Matter node 15 hearing Matter node 14 in this window/);
+});

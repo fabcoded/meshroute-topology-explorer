@@ -5425,7 +5425,7 @@ const zigbee = Object.freeze({
   /** The path history window (ui/history-window.js): routes are walked from the routing tables; LQI 0 to 255. */
   history: Object.freeze({ walks: true, lqiMax: 255, entryText: null,
     /** End devices keep no neighbour table: what they hear is in no record. */
-    keepsNoTable: (device) => device.role === "end device",
+    noTable: (device) => (device.role === "end device" ? "end" : null),
     /** The role of the partner menu's first entry. */
     anchorRole: "coordinator",
     /** Every Zigbee device can be in a record: none is historyless. */
@@ -7307,6 +7307,10 @@ function entryText(entry) {
   return lines.join("\n");
 }
 
+/** Why what `device` hears can be in no record beyond the LQI it told others: "unread" where it is available and its
+ *  neighbour table did not come with the snapshot (a border router outside Matter, a table not reported), else null. */
+const noTable = (device) => (device.available && device.tableRead === false ? "unread" : null);
+
 /** A border router only Home Assistant's Thread integration lists (#20) has no reading the history records. */
 const historyless = (device) => device.inTopology === false;
 
@@ -7389,7 +7393,7 @@ const thread = Object.freeze({
     overview: overview, focus: focus, classes: CLASSES,
     anchors: anchors, labelRank: labelRank, fit: FIT }),
   /** The path history window: no routing table, so no walked route; link quality 0 to 3, RSSI under it in the pill. */
-  history: Object.freeze({ walks: false, lqiMax: 3, entryText, keepsNoTable: () => false,
+  history: Object.freeze({ walks: false, lqiMax: 3, entryText, noTable,
     /** The role of the partner menu's first entries (a border router joins the mesh to the home network). */
     anchorRole: "border router",
     /** A border router only Home Assistant's Thread integration lists (#20) has no reading the history records: never
@@ -7829,7 +7833,7 @@ function createHistoryCache() {
 // Pure, no DOM. npm test
 
 /** What the path history window needs to know of a network type: { walks (a routing table, so routes are walked),
- *  lqiMax (top of the LQI axis), keepsNoTable(device) (what it hears is in no record), entryText(entry) (the pill text of a lane value where there is no walk),
+ *  lqiMax (top of the LQI axis), noTable(device) (why what it hears is in no record: "end", "unread" or null, the end of a history.lane_no_values_* text), entryText(entry) (the pill text of a lane value where there is no walk),
  *  anchorRole (the partner menu's first entries), historyless(device) (no History partner, no pair badge), gateway(network, id)
  *  (the History button's partner or null, #24) }. */
 const historyCaps = (network) => engineFor(network).history;
@@ -11123,6 +11127,7 @@ const HISTORY_TEXTS = Object.freeze({
   "history.lane_chart": "Show as chart",
   "history.lane_hover": "{time}: {x} hears {y} {a}, {y} hears {x} {b}",
   "history.lane_no_values": "no values: no record of {name} hearing {other} in this window",
+  "history.lane_no_values_unread": "not recorded, because the table of {name} cannot be read",
   "history.lane_none": "no record",
   "history.lane_col_time": "Time",
   "history.close": "Close",
@@ -12682,7 +12687,7 @@ function laneStrip({ ids, pair, deviceOf, theme, t }) {
   return h("div", { class: "hist-strip", role: "group" }, items);
 }
 
-/** The tab. ctx: { t, theme, lane (history.lane), lqiMax, keepsNoTable(device), deviceOf, labelOf, now, firstRecord, ids (route nodes), context,
+/** The tab. ctx: { t, theme, lane (history.lane), lqiMax, noTable(device), deviceOf, labelOf, now, firstRecord, ids (route nodes), context,
  *  fromRow, clickedText, windowKey, onWindow(key), state ({ table }), zone }. */
 function renderLane(container, ctx) {
   const { t, lane, context } = ctx;
@@ -12708,10 +12713,13 @@ function renderLane(container, ctx) {
       a: find(model.orange, tt), b: find(model.blue, tt) });
   };
   // A direction without a single value in the window says why, never a silent empty series: an end device keeps no
-  // neighbour table, so what it hears is not in any record.
-  const note = (receiver, sender, pts) => (pts.some((p) => p[1] !== null) ? null
-    : h("span", { class: "muted" }, ctx.keepsNoTable(ctx.deviceOf(receiver))
-      ? t("history.lane_no_values_end", { name: ctx.labelOf(receiver) }) : t("history.lane_no_values", { name: ctx.labelOf(receiver), other: ctx.labelOf(sender) })));
+  // neighbour table, a border router's cannot be read, so what they hear is not in any record.
+  const note = (receiver, sender, pts) => {
+    if (pts.some((p) => p[1] !== null)) return null;
+    const why = ctx.noTable(ctx.deviceOf(receiver));
+    return h("span", { class: "muted", text: t(why ? `history.lane_no_values_${why}` : "history.lane_no_values",
+      { name: ctx.labelOf(receiver), other: ctx.labelOf(sender) }) });
+  };
   const entry = (color, receiver, sender, pts) => h("span", { class: "hist-key" }, h("i", { class: "key", style: { background: color } }),
     t("history.lane_hears", { x: ctx.labelOf(sender), y: ctx.labelOf(receiver) }), note(receiver, sender, pts) ? [": ", note(receiver, sender, pts)] : null);
   const legend = h("div", { class: "hist-legend small" }, entry(colors.there, y, x, model.blue), entry(colors.back, x, y, model.orange));
@@ -13001,7 +13009,7 @@ function openHistoryWindow(ctx) {
       const h0 = hop && hop.hops ? hop.hops[lane.context.hopIndex] : null;
       const clickedText = h0 && typeof h0.lqi === "number" ? (typeof h0.rankPct === "number" ? t("history.lane_clicked", { lqi: h0.lqi, pct: h0.rankPct })
         : t("history.lane_clicked_plain", { lqi: h0.lqi })) : null;
-      renderLane(view, { t, theme, lane: data, lqiMax: caps.lqiMax, keepsNoTable: caps.keepsNoTable, deviceOf: deviceOf(history), labelOf: labels, now: now(),
+      renderLane(view, { t, theme, lane: data, lqiMax: caps.lqiMax, noTable: caps.noTable, deviceOf: deviceOf(history), labelOf: labels, now: now(),
         firstRecord: history.snapshots[0].t, ids: lane.context ? lane.context.ids : [], context: lane.context, fromRow: lane.fromRow,
         clickedText, windowKey: lane.key, zone: ctx.zone, width, state, onWindow: (key) => { lane.key = key; show(); } });
     }

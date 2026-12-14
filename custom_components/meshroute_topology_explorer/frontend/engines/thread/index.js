@@ -11,7 +11,7 @@ import { findingText } from "./findings.js";
 import { statusLine } from "./status.js";
 import * as threadScene from "./scene.js";
 import { TEXTS } from "./texts.js";
-import { entryText, gatewayPartner, historyless } from "./history.js";
+import { entryText, gatewayPartner, historyless, noTable } from "./history.js";
 
 /** The kinds Thread raises (spec 4.6), in the Findings tab's order. */
 const THREAD_FINDING_KINDS = Object.freeze(["offline", "parent offline", "parent unknown"]);
@@ -72,7 +72,7 @@ export const thread = Object.freeze({
     overview: threadScene.overview, focus: threadScene.focus, classes: threadScene.CLASSES,
     anchors: threadScene.anchors, labelRank: threadScene.labelRank, fit: threadScene.FIT }),
   /** The path history window: no routing table, so no walked route; link quality 0 to 3, RSSI under it in the pill. */
-  history: Object.freeze({ walks: false, lqiMax: 3, entryText, keepsNoTable: () => false,
+  history: Object.freeze({ walks: false, lqiMax: 3, entryText, noTable,
     /** The role of the partner menu's first entries (a border router joins the mesh to the home network). */
     anchorRole: "border router",
     /** A border router only Home Assistant's Thread integration lists (#20) has no reading the history records: never

@@ -13,6 +13,10 @@ export function entryText(entry) {
   return lines.join("\n");
 }
 
+/** Why what `device` hears can be in no record beyond the LQI it told others: "unread" where it is available and its
+ *  neighbour table did not come with the snapshot (a border router outside Matter, a table not reported), else null. */
+export const noTable = (device) => (device.available && device.tableRead === false ? "unread" : null);
+
 /** A border router only Home Assistant's Thread integration lists (#20) has no reading the history records. */
 export const historyless = (device) => device.inTopology === false;
 
