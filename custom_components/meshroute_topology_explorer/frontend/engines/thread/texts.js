@@ -165,5 +165,5 @@ export const TEXTS = Object.freeze({
   "about.sleepy_background": "Its table lists only its parent. The device measures every packet from its parent itself; nothing is estimated or taken from the parent. Sleep does not remove the values.",
   "about.missing_both": "Both are missing while the receiver is unavailable and on a new link until a packet was measured. Where its table was never read or does not list the sender, only the LQI can be there, from the sender's table.",
   "about.values_title": "Last packet and average",
-  "about.values": "The last packet is a single measurement, the average is steadier, and the LQI is computed from the average. On some battery devices the average is far too good (seen on IKEA BILRESA, MYGGBETT and MYGGSPRAY), and so is their LQI. The Details always show both values; which ones the map shows is chosen in the View tab.",
+  "about.values": "The last packet is a single measurement, the average is steadier, and the LQI is computed from the average. On some battery devices the average is far too good, and so is their LQI. The Details always show both values; which ones the map shows is chosen in the View tab.",
 });
