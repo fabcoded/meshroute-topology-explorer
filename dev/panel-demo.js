@@ -624,9 +624,10 @@ async function drive() {
   }
 }
 
-/** steps=click:<selector>;focus:<selector>;point:<0..1>;key:<Key>;wait:<ms>;width:<px>;note:<text> replays input inside the panel and records
- *  after each step which element has focus, what is selected and which tab is open, in body[data-log] (read it with
- *  the browser's --dump-dom). A synthetic Enter on a button clicks it, as a real key press would. */
+/** steps=click:<selector>;focus:<selector>;point:<0..1>;key:<Key>;wait:<ms>;width:<px>;note:<text>;labels:<kinds>
+ *  replays input inside the panel and records after each step which element has focus, what is selected and which tab
+ *  is open, in body[data-log] (read it with the browser's --dump-dom). A synthetic Enter on a button clicks it, as a
+ *  real key press would. */
 /** Bottom edges (px from the window top) of the status pill and the fit button, and the window height, for #4. */
 const edges = () => {
   const bottom = (node) => (node ? Math.round(node.getBoundingClientRect().bottom) : -1);
@@ -720,6 +721,15 @@ function runStep(root, op, arg) {
   }
 }
 
+/** How long replay() waits after a step: wait:<ms>; labels:<kinds> until the map's labels show these kinds of lines
+ *  (#36), at most 5 s, as a redraw is a frame away; any other step 150 ms. */
+async function settle(op, arg) {
+  if (op === "wait") return sleep(Number(arg));
+  if (op !== "labels") return sleep(150);
+  for (let waited = 0; labelLines() !== arg && waited < 5000; waited += 50) await sleep(50);
+  return undefined;
+}
+
 async function replay() {
   const list = q.get("steps");
   if (!list) return;
@@ -732,7 +742,7 @@ async function replay() {
     const op = step.slice(0, at);
     const arg = step.slice(at + 1);
     runStep(root, op, arg);
-    await sleep(op === "wait" ? Number(arg) : 150);
+    await settle(op, arg);
     log.push(`${step} -> focus ${describe(root.activeElement)}; selected ${el._selected || "-"}; `
       + `left ${el._left.isOpen ? el._left.tab : "closed"}; right ${el._right.isOpen ? el._right.tab : "closed"}; `
       + `path ${location.pathname}; density ${el._settings && el._settings.settings.density}; `

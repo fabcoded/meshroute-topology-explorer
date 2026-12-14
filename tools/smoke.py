@@ -62,7 +62,7 @@ JOURNEYS = [
      [r"pill [^;]*Border routers advertise 2 partitions;"]),
     # #36: the View tab's switches take lines off the labels at once; the link quality alone stays
     ("Thread values on the map: avg and last switched off", "network=thread&matter=routes&select=Motion%20sensor&right=view&steps=wait:300;"
-     "click:%23mte-view-valueavg;click:%23mte-view-valuelast;wait:300",
+     "click:%23mte-view-valueavg;click:%23mte-view-valuelast;labels:LQI",
      [r"labels LQI;"]),
 ]
 # #22: the route card's hop list stays inside the card, with long names, at the default drawer and on a phone
