@@ -154,8 +154,8 @@ export function renderLane(container, ctx) {
   const charts = h("div", { class: "hist-charts" }, chart(model, { ...opts, kind: "lqi" }), model.hasRssi ? chart(model, { ...opts, kind: "rssi" }) : null);
   const table = h("table", { class: "hist-table" }, h("thead", {}, h("tr", {}, h("th", { text: t("history.lane_col_time") }),
     h("th", { text: t("history.lane_hears", { x: ctx.labelOf(y), y: ctx.labelOf(x) }) }), h("th", { text: t("history.lane_hears", { x: ctx.labelOf(x), y: ctx.labelOf(y) }) }))),
-  h("tbody", {}, model.blue.map((p, i) => h("tr", {}, h("td", { text: timeText(p[0], t.formatLocale, ctx.zone) }),
-    h("td", { text: p[1] === null ? "–" : String(p[1]) }), h("td", { text: model.orange[i][1] === null ? "–" : String(model.orange[i][1]) })))));
+  h("tbody", {}, model.orange.map((p, i) => h("tr", {}, h("td", { text: timeText(p[0], t.formatLocale, ctx.zone) }),
+    h("td", { text: p[1] === null ? "–" : String(p[1]) }), h("td", { text: model.blue[i][1] === null ? "–" : String(model.blue[i][1]) })))));
   const asTable = ctx.state.table;
   const toggle = h("button", { type: "button", class: "link", text: t(asTable ? "history.lane_chart" : "history.lane_table"),
     on: { click: () => { ctx.state.table = !ctx.state.table; renderLane(container, ctx); } } });

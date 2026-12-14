@@ -11108,7 +11108,7 @@ const HISTORY_TEXTS = Object.freeze({
   "history.lane_axis_rssi": "RSSI (dBm)",
   "history.lane_table": "Show as table",
   "history.lane_chart": "Show as chart",
-  "history.lane_hover": "{time}: {y} hears {x} {a}, {x} hears {y} {b}",
+  "history.lane_hover": "{time}: {x} hears {y} {a}, {y} hears {x} {b}",
   "history.lane_no_values": "no values: no record of {name} hearing {other} in this window",
   "history.lane_none": "no record",
   "history.lane_col_time": "Time",
@@ -12706,8 +12706,8 @@ function renderLane(container, ctx) {
   const charts = h("div", { class: "hist-charts" }, chart(model, { ...opts, kind: "lqi" }), model.hasRssi ? chart(model, { ...opts, kind: "rssi" }) : null);
   const table = h("table", { class: "hist-table" }, h("thead", {}, h("tr", {}, h("th", { text: t("history.lane_col_time") }),
     h("th", { text: t("history.lane_hears", { x: ctx.labelOf(y), y: ctx.labelOf(x) }) }), h("th", { text: t("history.lane_hears", { x: ctx.labelOf(x), y: ctx.labelOf(y) }) }))),
-  h("tbody", {}, model.blue.map((p, i) => h("tr", {}, h("td", { text: timeText(p[0], t.formatLocale, ctx.zone) }),
-    h("td", { text: p[1] === null ? "–" : String(p[1]) }), h("td", { text: model.orange[i][1] === null ? "–" : String(model.orange[i][1]) })))));
+  h("tbody", {}, model.orange.map((p, i) => h("tr", {}, h("td", { text: timeText(p[0], t.formatLocale, ctx.zone) }),
+    h("td", { text: p[1] === null ? "–" : String(p[1]) }), h("td", { text: model.blue[i][1] === null ? "–" : String(model.blue[i][1]) })))));
   const asTable = ctx.state.table;
   const toggle = h("button", { type: "button", class: "link", text: t(asTable ? "history.lane_chart" : "history.lane_table"),
     on: { click: () => { ctx.state.table = !ctx.state.table; renderLane(container, ctx); } } });

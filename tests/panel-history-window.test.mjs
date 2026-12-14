@@ -300,3 +300,37 @@ test("Lane: a direction without any value says why, an end device keeps no neigh
   assert.ok(!legend.includes(`no values: ${label(parent)}`), "the direction that has values says nothing");
   void a; void b;
 });
+
+// ---- The Direct link tab's values ----------------------------------------------------------------------------------
+
+/** Open the Direct link tab of `net` for a hearing b with the records `e` gives per time (key 0 = a, 1 = b). */
+async function openLane(net, [a, b], rows) {
+  const resp = { k: [a, b], records: rows.map(([t, e]) => ({ t, e })) };
+  const o = await open({ net, resp, pair: [a, b], lane: { x: a, y: b } });
+  const label = (id) => net.devices.find((d) => d.id === id).label;
+  return { ...o, A: label(a), B: label(b), charts: () => find(o.w.el, (e) => e.tag === "svg" && cls(e) === "hist-chart"),
+    readout: () => text(find(o.w.el, (e) => cls(e).includes("hist-readout"))[0]) };
+}
+/** The table's columns as { "X hears Y": [cell texts] }, after "Show as table". */
+function tableColumns(el) {
+  click(button(el, "Show as table"));
+  const table = find(el, (e) => e.tag === "table")[0];
+  const heads = find(table, (e) => e.tag === "th").map(text);
+  const rows = find(table, (e) => e.tag === "tr").map((r) => find(r, (e) => e.tag === "td").map(text)).filter((r) => r.length);
+  return Object.fromEntries(heads.map((head, i) => [head, rows.map((r) => r[i])]));
+}
+
+for (const [name, net, values] of [["Zigbee", network, [200, 30]], ["Thread", threadNet, [3, 1]]]) {
+  test(`#40 ${name}: readout and table put each direction's values under its own name`, async () => {
+    const [a, b] = net === network ? changingPair() : net.devices.map((d) => d.id);
+    const [aHearsB, bHearsA] = values;
+    const times = [now - 7200, now - 5400, now - 3600];
+    const o = await openLane(net, [a, b], times.map((t) => [t, [[0, 1, aHearsB], [1, 0, bHearsA]]]));
+    o.charts()[0].listeners.pointermove[0]({ clientX: 599 });
+    assert.match(o.readout(), new RegExp(`${o.A} hears ${o.B}\\D* ${aHearsB}\\b`));
+    assert.match(o.readout(), new RegExp(`${o.B} hears ${o.A}\\D* ${bHearsA}\\b`));
+    const columns = tableColumns(o.w.el);
+    assert.deepEqual(columns[`${o.A} hears ${o.B}`], Array(3).fill(String(aHearsB)));
+    assert.deepEqual(columns[`${o.B} hears ${o.A}`], Array(3).fill(String(bHearsA)));
+  });
+}

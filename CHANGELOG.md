@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Direct link history names the right direction** (#40): the text under the charts and the table had the two
+  directions the wrong way round (Zigbee and Thread, since 0.2.0); the legend and the colours were right. Frontend only.
+
 ## 0.3.1 – 2026-11-18
 
 - **Online demo** at https://fabcoded.github.io/meshroute-topology-explorer/ shows the panel on an invented house, in

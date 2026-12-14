@@ -62,7 +62,7 @@ export const HISTORY_TEXTS = Object.freeze({
   "history.lane_axis_rssi": "RSSI (dBm)",
   "history.lane_table": "Show as table",
   "history.lane_chart": "Show as chart",
-  "history.lane_hover": "{time}: {y} hears {x} {a}, {x} hears {y} {b}",
+  "history.lane_hover": "{time}: {x} hears {y} {a}, {y} hears {x} {b}",
   "history.lane_no_values": "no values: no record of {name} hearing {other} in this window",
   "history.lane_none": "no record",
   "history.lane_col_time": "Time",
