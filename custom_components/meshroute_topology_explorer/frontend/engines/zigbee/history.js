@@ -47,7 +47,7 @@ export function liveContext(live) {
 }
 
 /** The snapshot with its end devices' parents: { table, parent } where `parent` maps child -> its one parent and `table`
- *  is the snapshot plus an empty listing [parent, child, null, null] where the parent's table has none (the engine takes
+ *  is the snapshot plus an empty listing [parent, child] without values where the parent's table has none (the engine takes
  *  a parent from the parent's "Child" listing). Parents come from the record's `p` (spec 10.2); a child with two
  *  (stale tables) takes the one that lists it with the better reading, then the lower key. Only a known end device with
  *  a router or coordinator parent counts. A record without any `p` (older files) falls back to the live "Child"
@@ -76,7 +76,7 @@ function prepare(ctx, table) {
   for (const [child, list] of cands) {
     const best = [...list].sort((x, y) => (y[1] - x[1]) || (x[0] < y[0] ? -1 : 1))[0][0];
     parent.set(child, best);
-    if (!seen.has(`${best}|${child}`)) extra.push([best, child, null, null]);
+    if (!seen.has(`${best}|${child}`)) extra.push([best, child, null, null, null]);
   }
   out = { table: extra.length ? { ...table, e: table.e.concat(extra) } : table, parent };
   ctx.prepared.set(table, out);
@@ -259,7 +259,7 @@ export function hopContext(timeline, direction, point, hopIndex, ghost = false) 
  *  ({ rawDevices, deviceRegistry, areaRegistry, configEntries }); "thread" needs nothing (it has no walks).
  *  - snapshots: decodeRecords' list.
  *  - timeline(a, b): { a, b, points: [{ t, index, there, back }], spans } (walks are null for Thread; Thread points are
- *    { t, index, aHearsB, bHearsA } = [lqi, rssi] or null).
+ *    { t, index, aHearsB, bHearsA } = [lqi, rssi, last] or null).
  *  - walkAt(a, b, index): the full-engine walk there and back at a record: { t, there, back } (map and metro view).
  *  - networkAt(index): the full rebuilt Network at a record.
  *  - device(key): the live device for a hop node's symbol, or a placeholder.

@@ -5,8 +5,9 @@
 - **Last packet and the border router's direction in the Thread history** (#38): each record also keeps the RSSI of the
   last packet beside the average, as some battery devices report an average that is far too good. Towards a receiver
   whose table cannot be read, such as a border router outside Matter, the LQI it told the sender is recorded, so that
-  direction is no longer empty. Records written before stay readable and have no last packet. No radio traffic. Needs a
-  restart of Home Assistant.
+  direction is no longer empty. The "Direct link" tab draws the average as a line and the last packet as hollow points,
+  its table lists all values, and a direction without values says why. Records written before stay readable and have no
+  last packet. No radio traffic. Needs a restart of Home Assistant.
 - **Direct link history names the right direction** (#40): the text under the charts and the table had the two
   directions the wrong way round (Zigbee and Thread, since 0.2.0); the legend and the colours were right. Frontend only.
 

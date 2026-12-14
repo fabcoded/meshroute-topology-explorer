@@ -2,7 +2,7 @@
  "about": "Functions above complexity 15 when the gate started blocking (2026-11-09). Scores may only fall; tools/complexity.py --update lowers and drops entries, new code never goes here.",
  "js": {
   "custom_components/meshroute_topology_explorer/frontend/engines/history-records.js": {
-   "decodeRecords": 69
+   "decodeRecords": 59
   },
   "custom_components/meshroute_topology_explorer/frontend/engines/thread/from-matter.js": {
    "fromMatter": 54
@@ -97,9 +97,6 @@
   },
   "custom_components/meshroute_topology_explorer/frontend/ui/findings-tab.js": {
    "renderFindings": 23
-  },
-  "custom_components/meshroute_topology_explorer/frontend/ui/history-lane.js": {
-   "chart": 32
   },
   "custom_components/meshroute_topology_explorer/frontend/ui/history-route-view.js": {
    "drawRoute": 52

@@ -212,31 +212,51 @@ test("Mesh: pills and labels do not cover each other or a symbol where a place i
   assert.ok(Math.min(...xs) > 0 && Math.max(...xs) < 840 && Math.min(...ys) > 0 && Math.max(...ys) < 480, "padding all round");
 });
 
+test("#38 Mesh: labels of three lines step beside a short crowded lane instead of covering each other", () => {
+  const text = "avg −27\nlast −92\nLQI 3";
+  const item = (sender, hearer, kind, dir = "there") => ({ kind, dir, hopIndex: 0, sender, hearer, text, weakest: false, ghost: false, pointIndex: 0 });
+  const items = [item("a", "b", "route"), item("b", "a", "route", "back"), item("a", "c", "neighbour"), item("c", "a", "neighbour")];
+  const pos = { a: [0, 0], b: [3, 1], c: [-1, 4] };
+  const m = meshLayout({ route: { ids: { there: ["a", "b"], back: ["b", "a"] }, items }, positionOf: (id) => ({ x: pos[id][0], y: pos[id][1] }), width: 366, height: 400, measure });
+  const pills = m.links.map((l) => l.pill);
+  assert.ok(pills.every((p) => p.h === 42.5), "the map's height of three lines");
+  const over = (p, q) => Math.abs(p.x - q.x) < (p.w + q.w) / 2 && Math.abs(p.y - q.y) < (p.h + q.h) / 2;
+  pills.forEach((p, i) => pills.slice(i + 1).forEach((q, j) => assert.ok(!over(p, q), `labels ${i} and ${i + 1 + j}`)));
+  for (const { pill, lane } of m.links) { // beside its own lane, never further out than its own size
+    const out = Math.abs((pill.x - lane.x0) * lane.nx + (pill.y - lane.y0) * lane.ny);
+    assert.ok(out <= pill.w * Math.abs(lane.nx) + pill.h * Math.abs(lane.ny) + 5, `${out} px from its lane`);
+  }
+});
+
 test("lane chart regions: after now, before the first record, before the lane existed", () => {
-  const base = { a: "x", b: "y", from: 100, to: 500, aHearsB: [[200, 10], [300, null]], bHearsA: [[200, 20], [300, 21]], firstSeen: { aHearsB: 200, bHearsA: 200 }, context: null };
+  const lqiOnly = (points) => points.map(([at, lqi]) => [at, lqi, null, null]);
+  const base = { a: "x", b: "y", from: 100, to: 500, aHearsB: lqiOnly([[200, 10], [300, null]]), bHearsA: lqiOnly([[200, 20], [300, 21]]), firstSeen: { aHearsB: 200, bHearsA: 200 }, context: null };
   const kinds = (m) => m.regions.map((r) => r.kind);
   assert.deepEqual(kinds(laneModel({ lane: base, now: 400, firstRecord: 150 })), ["after_now", "none", "not_used"]);
   const m = laneModel({ lane: base, now: 400, firstRecord: 150 });
   assert.deepEqual(m.regions.map((r) => [r.from, r.to]), [[400, 500], [100, 150], [150, 200]]);
-  assert.deepEqual(m.orange, [[200, 10], [300, null]], "a record without the entry is a gap, not a zero");
+  assert.deepEqual(m.orange.lqi, [[200, 10], [300, null]], "a record without the entry is a gap, not a zero");
+  assert.deepEqual(m.records, [{ t: 200 }, { t: 300 }]);
   assert.deepEqual(kinds(laneModel({ lane: { ...base, firstSeen: { aHearsB: null, bHearsA: null } }, now: 600, firstRecord: 100 })), ["not_used"], "never used: all of it");
-  const thread = laneModel({ lane: { ...base, aHearsB: [[200, 1, -75]], bHearsA: [[200, 2, -81]] }, now: 600, firstRecord: 100 });
-  assert.ok(thread.hasRssi);
-  assert.deepEqual(thread.blueRssi, [[200, -81]]);
-  assert.equal(laneModel({ lane: base, now: 600, firstRecord: 100 }).hasRssi, false);
+  const thread = laneModel({ lane: { ...base, aHearsB: [[200, 1, -75, -92]], bHearsA: [[200, 2, -81, null]] }, now: 600, firstRecord: 100 });
+  assert.deepEqual([thread.orange.receiver, thread.orange.sender, thread.blue.receiver, thread.blue.sender], ["x", "y", "y", "x"]);
+  assert.deepEqual([thread.orange.avg, thread.orange.last, thread.orange.lqi], [[[200, -75]], [[200, -92]], [[200, 1]]]);
+  assert.deepEqual([thread.blue.avg, thread.blue.last], [[[200, -81]], [[200, null]]]);
 });
 
-test("Thread pill: RSSI over LQI, both written out; no RSSI leaves its line out; the engine has no walk", () => {
-  assert.equal(entryText([3, -75]), "−75 dBm\nLQI 3");
-  assert.equal(entryText([2, null]), "LQI 2");
+test("Thread pill: average, last packet and LQI, one line each as on the map; a missing value has no line; no walk", () => {
+  assert.equal(entryText([3, -27, -92]), "avg −27\nlast −92\nLQI 3");
+  assert.equal(entryText([3, -75, null]), "avg −75\nLQI 3", "a record from before #38");
+  assert.equal(entryText([1, null, null]), "LQI 1", "what a border router told the device");
+  assert.equal(entryText([null, null, -80]), "last −80");
   assert.equal(entryText(null), "?");
   assert.deepEqual([ENGINES.thread.history.walks, ENGINES.thread.history.lqiMax, ENGINES.zigbee.history.walks, ENGINES.zigbee.history.lqiMax], [false, 3, true, 255]);
-  const tl = { a: "a", b: "b", points: [{ t: 1, index: 0, aHearsB: [3, -75], bHearsA: [2, -81] }], spans: [] };
-  const table = { e: [["a", "b", 3, -75], ["b", "a", 2, -81], ["a", "n", 1, -90], ["n", "b", 2, null], ["x", "y", 1, null]], r: [], l: [] };
+  const tl = { a: "a", b: "b", points: [{ t: 1, index: 0, aHearsB: [3, -75, -76], bHearsA: [2, -81, null] }], spans: [] };
+  const table = { e: [["a", "b", 3, -75, -76], ["b", "a", 2, -81, null], ["a", "n", 1, -90, -91], ["n", "b", 2, null, null], ["x", "y", 1, null, null]], r: [], l: [] };
   const r = routeAt({ caps: { walks: false, entryText }, tl, index: 0, t, table });
   assert.deepEqual(r.items.filter((i) => i.kind === "route").map((i) => [i.dir, i.sender, i.hearer, i.text]),
-    [["there", "a", "b", "−81 dBm\nLQI 2"], ["back", "b", "a", "−75 dBm\nLQI 3"]]);
-  assert.deepEqual(r.items.filter((i) => i.kind === "neighbour").map((i) => `${i.sender}>${i.hearer}`).sort(), ["b>n", "n>a"],
+    [["there", "a", "b", "avg −81\nLQI 2"], ["back", "b", "a", "avg −75\nlast −76\nLQI 3"]]);
+  assert.deepEqual(r.items.filter((i) => i.kind === "neighbour").map((i) => `${i.sender}>${i.hearer} ${i.text}`).sort(), ["b>n LQI 2", "n>a avg −90\nlast −91\nLQI 1"],
     "neighbours of either device in that record; a row between two strangers is no neighbour");
 });
 

@@ -97,15 +97,15 @@ export function drawRoute(ctx, layout, { theme, dpr, width, height, deviceOf, se
     ctx.fillText(name.length > room ? `${name.slice(0, room - 1)}…` : name, s.x, s.y + (above ? -size / 2 - 9 : size / 2 + 10));
     ctx.globalAlpha = 1;
   }
-  const hits = [];
-  for (const it of layout.links.filter((l) => l.pill)) {
+  // The last ones first: where no place was free, the route's own values lie over neighbours and ghosts.
+  const pills = layout.links.filter((l) => l.pill);
+  for (const it of [...pills].reverse()) {
     const picked = sel && sel.dir === it.dir && sel.sender === it.sender && sel.hearer === it.hearer;
     const color = it.weakest ? colors.weak : colors[it.dir];
     drawPill(ctx, { ...it.pill, color: picked ? theme.accent : color, alpha: it.ghost ? GHOST_ALPHA : 1,
       line: picked ? 3 : it.weakest ? 2.2 : 1, dash: it.ghost ? [3, 2] : null }, theme);
-    hits.push({ item: it, x: it.pill.x, y: it.pill.y, w: it.pill.w + 4, h: it.pill.h + 4 });
   }
-  return hits;
+  return pills.map((it) => ({ item: it, x: it.pill.x, y: it.pill.y, w: it.pill.w + 4, h: it.pill.h + 4 }));
 }
 
 /** The pill under a point, or null (ghosts too). */
@@ -158,7 +158,7 @@ export function createRouteView(ctx) {
     const near = route && !ctx.walks ? route.items.filter((i) => i.kind === "neighbour") : [];
     const name = (id) => ctx.deviceOf(id).label || id;
     neighbourNote.textContent = ctx.walks || !route ? "" : near.length
-      ? t("history.neighbours", { list: near.map((i) => `${name(i.sender === route.ids.there[0] || i.sender === route.ids.there[1] ? i.hearer : i.sender)} (${i.text.replace("\n", ", ")})`).join("; ") })
+      ? t("history.neighbours", { list: near.map((i) => `${name(i.sender === route.ids.there[0] || i.sender === route.ids.there[1] ? i.hearer : i.sender)} (${i.text.replaceAll("\n", ", ")})`).join("; ") })
       : t("history.no_neighbours");
     neighbourNote.hidden = state.mode !== "metro" || !neighbourNote.textContent;
     drawSlider(width);

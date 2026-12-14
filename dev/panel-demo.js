@@ -10,6 +10,7 @@
 import { removedTables, withoutTables } from "../tests/derive.mjs";
 // The fake zigpy route records reuse the Zigbee engine's sources, also with bundle=1: they stand in for Home Assistant.
 import { fakeZigpyRoutes } from "../tests/zigpy-fake.mjs";
+import { threadHistory } from "../demo/thread-history.mjs";
 
 const q = new URLSearchParams(location.search);
 const flag = (key) => q.get(key) === "1";
@@ -347,25 +348,32 @@ if (q.get("pin") && byLabel(q.get("pin"))) initial.pins = { [byLabel(q.get("pin"
 const historyName = q.get("history") || "sample";
 const historyUrl = historyName === "sample" ? "../tests/fixtures/zha-history-sample.json"
   : historyName === "long" ? "../tests/fixtures/zha-history-sample-long.json"
-  : /^[A-Za-z0-9._-]+$/.test(historyName) && !["none", "off", "unsupported"].includes(historyName) ? `../captures/${historyName}.json` : null;
+  : /^[A-Za-z0-9._-]+$/.test(historyName) && !["none", "off", "unsupported", "old", "mixed"].includes(historyName) ? `../captures/${historyName}.json` : null;
 const historyFile = demoHouse ? demoHouse.demoHistory() : historyUrl ? await (await fetch(historyUrl)).json() : { k: [], records: [] };
+// Thread has its own records where the sample has tables (matter=routes, the demo house): demo/thread-history.mjs;
+// history=old: all as written before the last packet was recorded (#38), history=mixed: those older than a day.
+const oldRecords = { old: 0, mixed: 86400 }[historyName];
+const threadRecords = routesSample ? threadHistory(routesSample, { now: Math.round(Date.now() / 1000) - 600,
+  ...(oldRecords === undefined ? {} : { oldUntil: Date.now() / 1000 - oldRecords }) }) : { k: [], records: [] };
 const historyTimes = historyFile.records.filter((r) => Number.isFinite(r.t)).map((r) => r.t);
 const historyNewest = historyTimes.length ? Math.max(...historyTimes) : 0;
 // Shifted once the newest record is older than 48 h, the shortest range: between 48 h and a week the default range
 // was empty and the smoke journey "pair window: Route, Mesh" found no Mesh switch (2026-11-09).
 const historyShift = historyTimes.length && Date.now() / 1000 - historyNewest > 2 * 86400 ? Math.round(Date.now() / 1000) - 6 * 3600 - historyNewest : 0;
 function historyRecords(msg) {
+  const thread = msg.network.startsWith("thread-");
+  const file = thread ? threadRecords : historyFile;
   let full = null;
   const out = [];
-  for (const r of historyFile.records) {
+  for (const r of file.records) {
     if (!Number.isFinite(r.t)) continue;
     if (r.e) full = r;
-    const t = r.t + historyShift;
+    const t = r.t + (thread ? 0 : historyShift);
     if (t < msg.since || t > msg.until) continue;
     // The first record of an answer is always a full one (spec 10.2).
     out.push(!out.length && !r.e && full ? { ...full, t } : { ...r, t });
   }
-  return { k: historyFile.k, records: out };
+  return { k: file.k, records: out };
 }
 const store = { settings: new Map(), observations: new Map() };
 if (q.get("network") === "thread" || captureTopology) store.settings.set("panel", { network: "thread" });

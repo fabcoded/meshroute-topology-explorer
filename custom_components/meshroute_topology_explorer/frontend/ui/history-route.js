@@ -3,7 +3,7 @@
 // a record shows (the walked route there and back, hops of the range's other routes as ghosts; Thread: the pair's
 // direct link and its neighbours), the pill text of each, and where stations, lanes and pills go for the two
 // drawings. Reuses the map's lane geometry and pill placement (graph/links.js). Pure functions. npm test
-import { LANE_OFFSET, VALUE, laneGeometry, pillCentre, pillDistances, pillSize } from "../graph/links.js";
+import { LANE_OFFSET, VALUE, laneGeometry, pillBox, pillCentre, pillDistances } from "../graph/links.js";
 import { SYMBOL_SIZE } from "../graph/symbols.js";
 
 
@@ -58,12 +58,12 @@ function directRoute(tl, point, caps, table) {
     weakest: false, ghost: false, pointIndex: point.index });
   const items = [link("there", a, b, point.bHearsA), link("back", b, a, point.aHearsB)];
   const seen = new Set();
-  for (const [rx, tx, lqi, rssi] of table ? table.e : []) {
+  for (const [rx, tx, ...values] of table ? table.e : []) {
     if (!(rx === a || rx === b || tx === a || tx === b) || (rx === a && tx === b) || (rx === b && tx === a)) continue;
     const key = `${tx}>${rx}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    items.push({ kind: "neighbour", dir: "there", hopIndex: 0, sender: tx, hearer: rx, text: caps.entryText([lqi, rssi]), weakest: false,
+    items.push({ kind: "neighbour", dir: "there", hopIndex: 0, sender: tx, hearer: rx, text: caps.entryText(values), weakest: false,
       ghost: false, pointIndex: point.index });
   }
   return { t: point.t, index: point.index, ids: { there: [a, b], back: [b, a] }, items };
@@ -95,20 +95,23 @@ export function columnOrder(sequences) {
 
 /** Size and candidate places of a hop's pill on its lane, best first: the map's first choice (a quarter before the
  *  arrowhead, at most four symbol diameters), the middle, then every place along the lane nearest to the first first (a
- *  pill that collides slides along its own lane, board M30). A lane with no room still gets its middle. */
+ *  pill that collides slides along its own lane, board M30), then the same places beside the lane, up to a whole
+ *  pill out, as near as possible and its own side first. A lane with no room still gets its middle. */
 function pillSpots(lane, text, size, measure) {
-  const lines = text.split("\n");
-  const { w, h } = pillSize(Math.max(...lines.map((l) => measure(l))));
-  const height = lines.length > 1 ? h * 1.7 : h;
-  const dists = pillDistances(lane, size, w, height);
+  const { w, h } = pillBox(text, measure);
+  const dists = pillDistances(lane, size, w, h);
   const first = dists.length ? dists[0] : lane.len / 2;
-  const along = w * Math.abs(lane.ux) + height * Math.abs(lane.uy);
+  const along = w * Math.abs(lane.ux) + h * Math.abs(lane.uy);
   const run = (from, to) => { const out = []; for (let d = from; d <= to; d += 4) out.push(d); return out.sort((p, q) => Math.abs(p - first) - Math.abs(q - first)); };
   // Clear of the arrowhead first; on a short lane crowded by the other direction's pill, anywhere along the lane.
   const strict = run(VALUE.tip + along / 2, lane.len - VALUE.end - along / 2);
   const relaxed = run(along / 2 + 2, lane.len - along / 2 - 2);
   const all = [...(dists.length ? dists : [lane.len / 2]), ...strict, ...relaxed];
-  return { w, h: height, spots: all.map((d) => pillCentre(lane, d)) };
+  const on = all.map((d) => pillCentre(lane, d));
+  const out = w * Math.abs(lane.nx) + h * Math.abs(lane.ny); // the box's extent across the lane
+  const beside = [0.4, -0.4, 0.6, -0.6, 0.8, -0.8, 1, -1].map((k) => k * (out + 4))
+    .flatMap((k) => on.map(([x, y]) => [x + lane.nx * k, y + lane.ny * k]));
+  return { w, h, spots: [...on, ...beside] };
 }
 
 const box = (x, y, w, h, pad = 2) => ({ x: x - w / 2 - pad, y: y - h / 2 - pad, w: w + 2 * pad, h: h + 2 * pad });
@@ -116,8 +119,8 @@ const area = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x
 const clash = (r, others) => others.reduce((sum, o) => sum + area(r, o), 0);
 
 /** Give every lane link its pill: the links in order claim their first free place (current route before ghosts); a
- *  pill that would cover a symbol or an earlier pill slides along its own lane, and where nothing is free the place with
- *  the least overlap is taken, never dropped. Returns the placed pill boxes (for the labels to avoid). */
+ *  pill that would cover a symbol or an earlier pill slides along its own lane, then steps beside it, and where nothing
+ *  is free the place with the least overlap is taken, never dropped. Returns the placed pill boxes (for the labels to avoid). */
 function placePills(links, size, measure, symbols) {
   const placed = [];
   for (const link of links) {
@@ -210,7 +213,7 @@ export function metroLayout({ route, structure = routeStructure(route), width, h
     const sign = it.dir === "there" ? -1 : 1;
     const [y0, cy] = [y + (sign * size) / 2, y + sign * (size / 2 + 44)];
     const curve = { x0: x0, y0, cx: (x0 + x1) / 2, cy, x1, y1: y0 };
-    const { w, h } = pillSize(measure(it.text));
+    const { w, h } = pillBox(it.text, measure);
     links.push({ ...it, curve, pill: { x: quad(x0, curve.cx, x1, 0.5), y: quad(y0, cy, y0, 0.5), w, h, text: it.text } });
   }
   const symbols = stations.map((s) => box(s.x, s.y, size, size, 0));

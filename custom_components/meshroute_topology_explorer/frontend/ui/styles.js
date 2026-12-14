@@ -564,6 +564,11 @@ dialog.history-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .hist-chart .clicked { stroke: var(--mte-fg); stroke-dasharray: 4 3; }
 .hist-chart .now { stroke: var(--mte-muted); }
 .hist-chart .cross { stroke: var(--mte-fg); opacity: 0.45; }
+.hist-chart .line { fill: none; stroke-width: 1.6; }
+.hist-chart .line.last { stroke-width: 1.2; stroke-dasharray: 1.5 4; stroke-linecap: round; }
+.hist-chart .line.same { stroke-dasharray: 7 7; }
+.hist-chart .line.last.same { stroke-dasharray: 1.5 9.5; }
+.hist-chart .pt.last { fill: var(--mte-card); stroke-width: 1.6; }
 .hist-readout { min-height: 18px; margin: 2px 0; }
 .hist-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 8px; }
 .hist-legend .key { display: inline-block; width: 18px; height: 3px; margin-right: 6px; vertical-align: middle; }
@@ -585,10 +590,13 @@ dialog.history-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .hist-record { margin-left: 44px; }
 .hist-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .hist-table th, .hist-table td { padding: 4px 8px; text-align: left; border-bottom: 1px solid var(--mte-divider); }
+.hist-table td:first-child { white-space: nowrap; }
+.hist-table .first, .hist-table th[scope="colgroup"] { border-left: 1px solid var(--mte-divider); }
 @media (max-width: 560px) {
   /* A dialog sits in the top layer, outside the padded container: keep it clear of the system bars (#4). */
   dialog.history-dialog { width: 100vw; height: 100dvh; max-width: none; border-radius: 0; box-sizing: border-box;
     padding-top: var(--safe-area-inset-top, 0px); padding-bottom: var(--safe-area-inset-bottom, 0px); }
   .hist-body { padding: 0 12px 14px; }
+  .hist-table th, .hist-table td { padding: 4px; }
 }
 `;

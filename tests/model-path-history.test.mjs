@@ -25,12 +25,12 @@ const ranked = (w) => [w.ids, w.complete, w.hops.map((h) => [h.sender, h.hearer,
 test("decode: keys resolved, time-only records share the table, {k} lines extend, bad rows dropped, order by time", () => {
   const s = decodeRecords({ k: ["a", "b"], records: [
     { t: 200 }, // before any full record: empty
-    { t: 300, e: [[0, 1, 90, -60], [1, 0, 80], [0, 7, 5]], r: [[0, 1, 1, "Active"]] },
+    { t: 300, e: [[0, 1, 90, -60, -72], [1, 0, 80], [0, 7, 5]], r: [[0, 1, 1, "Active"]] },
     { t: 400 }, { k: ["c"] }, { t: 100, e: [[2, 0, null]] }, { t: "x" }] });
   assert.deepEqual(s.map((x) => x.t), [100, 200, 300, 400]);
-  assert.deepEqual(s[0].table.e, [["c", "a", null, null]]);
+  assert.deepEqual(s[0].table.e, [["c", "a", null, null, null]]);
   assert.ok(s[1].empty && !s[2].empty);
-  assert.deepEqual(s[2].table.e, [["a", "b", 90, -60], ["b", "a", 80, null]]);
+  assert.deepEqual(s[2].table.e, [["a", "b", 90, -60, -72], ["b", "a", 80, null, null]]);
   assert.equal(s[3].table, s[2].table);
   assert.deepEqual(s.map((x) => x.index), [0, 1, 2, 3]);
 });
@@ -155,13 +155,13 @@ test("lane series: both directions, null where a record lacks the entry, first a
     { t: 120 * H, e: [[0, 1, 70], [1, 0, 41]] }, { t: 200 * H }];
   const s = snaps(rows);
   const c = laneSeries(s, "a", "b", { center: 50 * H });
-  assert.deepEqual(c.aHearsB, [[10 * H, 60, -70], [60 * H, null]]);
-  assert.deepEqual(c.bHearsA, [[10 * H, 40], [60 * H, 45]]);
+  assert.deepEqual(c.aHearsB, [[10 * H, 60, -70, null], [60 * H, null, null, null]]);
+  assert.deepEqual(c.bHearsA, [[10 * H, 40, null, null], [60 * H, 45, null, null]]);
   assert.equal(c.from, 2 * H);
   assert.deepEqual(c.firstSeen, { aHearsB: 0, bHearsA: 10 * H });
   const last = laneSeries(s, "a", "b", { last: true });
   assert.deepEqual(last.aHearsB.map((p) => p[0]), [200 * H].filter((t) => t >= 200 * H - 48 * H));
-  assert.deepEqual(last.aHearsB, [[200 * H, 70]]);
+  assert.deepEqual(last.aHearsB, [[200 * H, 70, null, null]]);
   assert.equal(laneSeries(s, "a", "b", { from: 0, to: 10 * H }).aHearsB.length, 2);
   assert.deepEqual(laneSeries(snaps([]), "a", "b").aHearsB, []);
 });
@@ -181,14 +181,22 @@ test("lane context and ghost: a hop opens its lane with the route it came from",
   assert.equal(history.device("zz").placeholder, true);
 });
 
+test("#38 lane points of records with, without and from before the last packet; the border router's told LQI", () => {
+  const points = laneSeries(snaps([{ t: 1, e: [[0, 1, 3, -27]] }, { t: 2, e: [[0, 1, 3, -27, -92], [1, 0, 1]] },
+    { t: 3, e: [[0, 1, 2, null, -90], [1, 0, 1]] }, { t: 4, e: [] }]), "a", "b", { from: 0, to: 9 });
+  assert.deepEqual(points.aHearsB, [[1, 3, -27, null], [2, 3, -27, -92], [3, 2, null, -90], [4, null, null, null]]);
+  assert.deepEqual(points.bHearsA, [[1, null, null, null], [2, 1, null, null], [3, 1, null, null], [4, null, null, null]]);
+  assert.deepEqual(points.firstSeen, { aHearsB: 1, bHearsA: 2 });
+});
+
 test("Thread: lane values per direction (LQI and RSSI) per record, no walks", () => {
   const th = createHistory({ engine: "thread", response: { k: ["x", "y"], records: [
     { t: 1, e: [[0, 1, 3, -60], [1, 0, 2, -72]] }, { t: 2 }, { t: 3, e: [[0, 1, 1, -90]] }] } });
   const tl = th.timeline("x", "y");
-  assert.deepEqual(tl.points.map((p) => [p.aHearsB, p.bHearsA]), [[[3, -60], [2, -72]], [[3, -60], [2, -72]], [[1, -90], null]]);
+  assert.deepEqual(tl.points.map((p) => [p.aHearsB, p.bHearsA]), [[[3, -60, null], [2, -72, null]], [[3, -60, null], [2, -72, null]], [[1, -90, null], null]]);
   assert.deepEqual(tl.spans, []);
   assert.equal(tl.points[0].there, undefined);
-  assert.deepEqual(th.lane("x", "y", { from: 0, to: 9 }).bHearsA, [[1, 2, -72], [2, 2, -72], [3, null]]);
+  assert.deepEqual(th.lane("x", "y", { from: 0, to: 9 }).bHearsA, [[1, 2, -72, null], [2, 2, -72, null], [3, null, null, null]]);
 });
 
 test("cache: one history per network and range", () => {
@@ -267,13 +275,16 @@ const golden = (n) => JSON.parse(readFileSync(new URL(`./fixtures/golden/${n}`, 
 test("golden: history/records as Python writes it decodes to the known day; the raw day file decodes the same", () => {
   const s = decodeRecords(golden("history-records.json"));
   assert.deepEqual(s.map((x) => x.t), [1793534400, 1793538000, 1793541600]);
-  assert.deepEqual(s[0].table, { e: [["c", "r1", 200, -50], ["r1", "c", 180, null], ["r1", "e1", 90, -70]],
+  assert.deepEqual(s[0].table, { e: [["c", "r1", 200, -50, null], ["e1", "r1", 3, null, -80], ["r1", "c", 180, null, null], ["r1", "e1", 90, -70, -92]],
     r: [["c", "e1", "r1", "Active"]], l: [["e1", ["r1"]]], p: [["e1", "r1"]] });
   assert.equal(s[1].table, s[0].table); // time-only record: nothing changed
-  assert.deepEqual(s[2].table, { e: [["c", "r2", 255, null]], r: [], l: [["r2", []]], p: [] });
-  const lines = readFileSync(new URL("./fixtures/golden/history-day.jsonl", import.meta.url), "utf8")
+  assert.deepEqual(s[2].table, { e: [["c", "r2", 255, null, null]], r: [], l: [["r2", []]], p: [] });
+  const day = (name) => readFileSync(new URL(`./fixtures/golden/${name}`, import.meta.url), "utf8")
     .trim().split("\n").map((x) => JSON.parse(x));
-  assert.deepEqual(decodeRecords({ records: lines }), s);
+  assert.deepEqual(decodeRecords({ records: day("history-day.jsonl") }), s);
+  // #38: the same day as written before the last packet was recorded.
+  const before = decodeRecords({ records: day("history-day-before-38.jsonl") });
+  assert.deepEqual(before[0].table.e, [["c", "r1", 200, -50, null], ["r1", "c", 180, null, null], ["r1", "e1", 90, -70, null]]);
 });
 
 // Seeded PRNG (mulberry32): fixed seeds keep the random tables reproducible.

@@ -1198,19 +1198,32 @@ Code: `frontend/ui/history-*.js` (window, loader, host, partners, links, route, 
   of the range, laid out once; the slider only changes highlighting: the shown record's route solid, other devices of the
   union faded, later routes not drawn as lanes. Changing pair or range recomputes; slider and play never do. Thread keeps its per-record view. Mesh: the same hops at the
   devices' current map positions, each direction offset to the right of its travel, ghosts dashed. Thread: the direct
-  link both ways (Metro-Map) and its neighbours in that record (Mesh), pills stacked ("−75 dBm" over "LQI 3").
+  link both ways (Metro-Map) and its neighbours in that record (Mesh); a label holds every value of the record, one line
+  each as on the map ("avg −75", "last −77", "LQI 3"), whatever the map's switches (11) say. A label that finds no free
+  place along its lane steps beside it, at most its own size out; the shown route's labels lie on top.
 - **Direct link:** a click on a pill (ghosts too) opens the Direct link tab for that hop, centred on the record shown (±48 h, ±24 h, ±7 d,
   ±30 d), the pill and its two nodes ringed in Route. Above the chart the strip: the route's nodes, the lane's two ringed
   with both directions in the chart's colours, and "way back, Nov 2 08:00: hop 2 of 3". One LQI axis (0 to 255; Thread 0
-  to 3) for both directions, blue "Y hears X", orange "X hears Y"; the clicked record dashed; "after now: no records" and
-  "lane not used yet" as areas; hover crosshair with both values; "Show as table". Thread: RSSI in its own chart below,
-  never a second axis. From a Details row: the last 48 h.
+  to 3) for both directions, blue "Y hears X", orange "X hears Y"; where both have the same value the line alternates in both
+  colours; the clicked record dashed; "after now: no records" and
+  "lane not used yet" as areas; hover crosshair with the values of both directions as text below. From a Details row: the
+  last 48 h. A window of 40 records or more draws lines without points, except a value between two gaps.
+- **Thread values in Direct link** (#38, board M43): RSSI in its own chart below, never a second axis: the average as a line,
+  the last packet as hollow points on a fine dotted line. Chart, text and table always show every recorded value, whatever
+  the map's switches (11) say, in the order avg, last, LQI ("avg −27 dBm, last −92 dBm, LQI 3"); "no value" for a record without one.
+  "Show as table" has per direction a column for each value the window holds. Records from before #38 have an average and
+  no last packet, without a note. A direction without any value in the window says why: "not recorded, because the table
+  of X cannot be read" where X is available and its neighbour table is not in the snapshot now (`noTable` of the history
+  caps; data, not the role), else "no record of X hearing Y in this window" (Zigbee: "X is an end device and keeps no
+  neighbour table"). A direction of such an X that has LQI but no RSSI in the window says "X: LQI only, as Y was told it"
+  (10.2).
 - **Details** (9.2), "Heard by · hears": each row gets a 48 h sparkline (one grey series, the last point a dot) and "48 h
   min–max"; a click opens the window on the tab Direct link. Zigbee only.
 - **States:** not recorded ("Reception history is not recorded. Settings ↗", also instead of the sparklines), no records
   yet, source not supported (the problem of the shown network's own source, `problems`; never the other network's),
   fewer than 3 records (points only), a refused command (message).
-- **Dev page:** `?history=<name>` reads `captures/<name>.json` (git-ignored), `sample` the committed fixture, `none`, `off`,
+- **Dev page and demo:** the Thread samples with tables get an invented history (`demo/thread-history.mjs`), `old` and `mixed`
+  with records from before #38. `?history=<name>` reads `captures/<name>.json` (git-ignored), `sample` the committed fixture, `none`, `off`,
   `unsupported`; `keep=<days>`.
 
 ## 10. Integration [v1]

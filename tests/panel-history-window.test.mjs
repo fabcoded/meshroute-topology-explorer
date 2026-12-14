@@ -198,7 +198,7 @@ test("the lane from a Details row: last 48 h, no window choices, the strip shows
 const matter = JSON.parse(readFileSync(new URL("./fixtures/matter-sample.json", import.meta.url), "utf8")).responses["matter/network_topology"];
 const threadNet = buildThreadNetwork(matter);
 
-test("Thread pair: pills stacked RSSI over LQI, no route bands, no weakest hop", async () => {
+test("Thread pair: pills stacked average over LQI, no route bands, no weakest hop", async () => {
   const [a, b] = threadNet.devices.map((d) => d.id);
   const stamps = [now - 3 * 86400, now - 2 * 86400, now - 86400, now - 3600];
   const c = threadNet.devices[2].id;
@@ -216,9 +216,9 @@ test("Thread pair: pills stacked RSSI over LQI, no route bands, no weakest hop",
   await flush();
   const hits = w.routeView().hits();
   assert.deepEqual(hits.map((h) => h.item.dir).sort(), ["back", "there"], "the direct link both ways");
-  for (const h of hits) assert.match(h.item.text, /^−\d+ dBm\nLQI \d$/);
+  for (const h of hits) assert.match(h.item.text, /^avg −\d+\nLQI \d$/);
   assert.ok(hits.every((h) => h.h > 20), "taller pills for two lines");
-  assert.match(text(w.el), /Neighbours in this record: .*\(\u221290 dBm, LQI 1\)/, "the Metro-Map lists the neighbours, the Mesh draws them");
+  assert.match(text(w.el), /Neighbours in this record: .*\(avg \u221290, LQI 1\)/, "the Metro-Map lists the neighbours, the Mesh draws them");
   click(button(w.el, "Mesh"));
   assert.equal(w.routeView().hits().length >= 2, true);
   clickPill({ w }, w.routeView().hits()[0]);
@@ -344,4 +344,55 @@ test("#38: an empty direction says why: the receiver's table cannot be read, or 
   assert.match(legend(old), /hears Matter node 14: not recorded, because the table of OpenThread Border Router cannot be read/);
   const unheard = await openLane(threadNet, [lamp, other], times.map((t) => [t, [[0, 1, 3, -60]]]));
   assert.match(legend(unheard), /hears Matter node 14: no values: no record of Matter node 15 hearing Matter node 14 in this window/);
+});
+
+test("#38: the RSSI chart draws the average as a line and the last packet as hollow points, the table every value", async () => {
+  const id = (label) => threadNet.devices.find((d) => d.label === label).id;
+  const [lamp, border] = [id("Matter node 14"), id("OpenThread Border Router")];
+  const times = [4, 3, 2, 1].map((h) => now - h * 3600);
+  const o = await openLane(threadNet, [lamp, border], [[times[0], [[0, 1, 3, -27]]], // before #38: average only
+    ...times.slice(1, 3).map((t) => [t, [[0, 1, 3, -27, -92], [1, 0, 1]]]), [times[3], []]]);
+  const [lqi, rssi] = o.charts();
+  const all = (chart, want) => find(chart, (e) => cls(e) === want);
+  assert.equal(all(lqi, "pt").length, 5, "LQI: three of the lamp, two told by the border router");
+  assert.equal(all(rssi, "line").length, 2);
+  assert.equal(all(rssi, "pt").length, 3, "the averages");
+  assert.equal(all(rssi, "pt last").length, 2, "a last packet only where one was recorded");
+  const [average, last] = [all(rssi, "pt")[1], all(rssi, "pt last")[0]];
+  assert.equal(average.attrs.cx, last.attrs.cx);
+  assert.equal(average.attrs.fill, last.attrs.stroke, "one colour per direction");
+  assert.ok(Number(last.attrs.cy) > Number(average.attrs.cy), "weaker is lower");
+  const legend = text(find(o.w.el, (e) => cls(e) === "hist-legend small")[0]);
+  assert.match(legend, /dBm: line = average, hollow points = last packet/);
+  assert.match(legend, /OpenThread Border Router: LQI only, as Matter node 14 was told it/);
+  lqi.listeners.pointermove[0]({ clientX: Number(last.attrs.cx) });
+  assert.match(o.readout(), /Matter node 14 hears OpenThread Border Router: avg −27 dBm, last −92 dBm, LQI 3 · OpenThread Border Router hears Matter node 14: LQI 1$/);
+  lqi.listeners.pointermove[0]({ clientX: 599 });
+  assert.match(o.readout(), /Router: no value · .*node 14: no value$/);
+  click(button(o.w.el, "Show as table"));
+  const rows = find(o.w.el, (e) => e.tag === "tr").map((r) => r.children.map(text));
+  assert.deepEqual(rows[0], ["Time", "Matter node 14 hears OpenThread Border Router", "OpenThread Border Router hears Matter node 14"]);
+  assert.deepEqual(rows[1], ["avg (dBm)", "last (dBm)", "LQI", "LQI"]);
+  assert.deepEqual(rows.slice(2).map((r) => r.slice(1)), [["−27", "–", "3", "–"], ["−27", "−92", "3", "1"], ["−27", "−92", "3", "1"], ["–", "–", "–", "–"]]);
+});
+
+test("#38: no note on the last packet where none was recorded, and none on a told LQI where the table can be read", async () => {
+  const [a, b] = threadNet.devices.map((d) => d.id);
+  const o = await openLane(threadNet, [a, b], [3, 2, 1].map((h) => [now - h * 3600, [[0, 1, 3, -60], [1, 0, 2]]]));
+  const legend = text(find(o.w.el, (e) => cls(e) === "hist-legend small")[0]);
+  assert.doesNotMatch(legend, /hollow|LQI only|not recorded/);
+  assert.equal(find(o.charts()[1], (e) => cls(e).includes("last")).filter((e) => e.tag === "circle").length, 0);
+});
+
+test("#39 a long window: the line alone, but a value between two gaps keeps its point", async () => {
+  const [a, b] = threadNet.devices.map((d) => d.id);
+  const rows = Array.from({ length: 48 }, (_, i) => [now - (48 - i) * 3000, i === 19 || i === 21 ? [] : [[0, 1, 3, -60, -70]]]);
+  const o = await openLane(threadNet, [a, b], rows);
+  for (const chart of o.charts()) {
+    for (const kind of ["pt", "pt last"]) {
+      const points = find(chart, (e) => cls(e) === kind);
+      assert.ok(points.length <= 1, `${points.length} points of a dense series`);
+      if (kind === "pt") assert.equal(points.length, 1, "the value alone between two gaps");
+    }
+  }
 });

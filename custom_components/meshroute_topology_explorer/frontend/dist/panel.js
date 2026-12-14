@@ -847,7 +847,7 @@ const FRAME_WIDTH = 1.1;
 const SELECTED_WIDTH = 2.2;
 /** Router strokes: two per side at 8 and 16, in gaps of 2.6, from the outer edge (round cap) inwards to 2.75. */
 const PIN_AT = [8, 16];
-const GAP$1 = 2.6;
+const GAP$2 = 2.6;
 const PIN_END = 2.75;
 const PIN_WIDTH = 1.2;
 /** Inner content scale about the centre; keeps 0.3 clear of the router strokes. */
@@ -1114,7 +1114,7 @@ function symbolLayers(parts, { selected = false, pinned = false } = {}) {
 function gappedFrame(c, r) {
   const e = GRID - c;
   const q = OUTER + OUTER_RADIUS; // where the corner arcs meet the straight sides, the same for every frame width
-  const [g1, g2] = PIN_AT.map((p) => [p - GAP$1 / 2, p + GAP$1 / 2]);
+  const [g1, g2] = PIN_AT.map((p) => [p - GAP$2 / 2, p + GAP$2 / 2]);
   const top = `M${q} ${c} H${g1[0]} M${g1[1]} ${c} H${g2[0]} M${g2[1]} ${c} H${GRID - q}`;
   const right = `A${r} ${r} 0 0 1 ${e} ${q} V${g1[0]} M${e} ${g1[1]} V${g2[0]} M${e} ${g2[1]} V${GRID - q}`;
   const bottom = `A${r} ${r} 0 0 1 ${GRID - q} ${e} H${g2[1]} M${g2[0]} ${e} H${g1[1]} M${g1[0]} ${e} H${q}`;
@@ -1747,7 +1747,7 @@ const int$2 = (v) => {
   const n = parseAddress(v);
   return Number.isInteger(n) && n >= 0 ? n : null;
 };
-const text$2 = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
+const text$3 = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** MAC capability flags, bit by bit; null when the value is missing. */
@@ -1786,7 +1786,7 @@ function nodeCard(raw, device = {}) {
   const sig = isObject(r.signature) ? r.signature : {};
   const nd = isObject(sig.node_descriptor) ? sig.node_descriptor : {};
   const lt = int$2(nd.logical_type);
-  const quirkClass = text$2(r.quirk_class);
+  const quirkClass = text$3(r.quirk_class);
   return {
     logicalType: lt !== null && Object.hasOwn(LOGICAL_TYPES, lt) ? LOGICAL_TYPES[lt] : null,
     mac: macCapabilities(nd.mac_capability_flags),
@@ -1798,8 +1798,8 @@ function nodeCard(raw, device = {}) {
     transferOut: int$2(nd.maximum_outgoing_transfer_size),
     // ZHA names a class even without a quirk (the plain zigpy device): only an applied quirk counts.
     quirk: r.quirk_applied === true ? quirkClass : null,
-    firmware: text$2(device.firmware),
-    lastSeen: text$2(r.last_seen) || text$2(device.lastSeen),
+    firmware: text$3(device.firmware),
+    lastSeen: text$3(r.last_seen) || text$3(device.lastSeen),
   };
 }
 
@@ -1821,7 +1821,7 @@ function clusterTable(signature) {
 /** The device's Home Assistant entity ids from its `zha/devices` entry, in the order ZHA gives them. */
 function entityIds(raw) {
   const list = isObject(raw) && Array.isArray(raw.entities) ? raw.entities : [];
-  return list.map((e) => (isObject(e) ? text$2(e.entity_id) : null)).filter(Boolean);
+  return list.map((e) => (isObject(e) ? text$3(e.entity_id) : null)).filter(Boolean);
 }
 
 // SPDX-License-Identifier: MIT
@@ -1844,7 +1844,7 @@ const ZHA_CAPABILITIES = Object.freeze({
 
 const ROLES = { Coordinator: "coordinator", Router: "router", EndDevice: "end device" };
 const isActive = (status) => typeof status === "string" && status.trim().toLowerCase() === "active";
-const text$1 = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
+const text$2 = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
 
 /** Registry lookups: ZHA device -> registry entry (by device_reg_id, else by the ["zha", ieee] identifier). */
 function indexRegistries(deviceRegistry, areaRegistry) {
@@ -1861,7 +1861,7 @@ function indexRegistries(deviceRegistry, areaRegistry) {
     }
   }
   const areas = new Map();
-  for (const a of Array.isArray(areaRegistry) ? areaRegistry : []) if (a && a.area_id) areas.set(a.area_id, text$1(a.name));
+  for (const a of Array.isArray(areaRegistry) ? areaRegistry : []) if (a && a.area_id) areas.set(a.area_id, text$2(a.name));
   return { byRegId, byIeee, areas };
 }
 
@@ -1924,22 +1924,22 @@ function normalize(rawDevices, { deviceRegistry, areaRegistry } = {}) {
     const entry = reg.byRegId.get(r.device_reg_id) || reg.byIeee.get(id) || null;
     const areaId = (entry && entry.area_id) || r.area_id || null;
     const role = ROLES[r.device_type] || "unknown";
-    const powerSource = text$1(r.power_source);
-    const name = text$1(r.name) || id;  // the full ZHA name ("IKEA of Sweden RODRET Dimmer"); the label is shorter
-    const userName = text$1(r.user_given_name) || text$1(entry && entry.name_by_user);
+    const powerSource = text$2(r.power_source);
+    const name = text$2(r.name) || id;  // the full ZHA name ("IKEA of Sweden RODRET Dimmer"); the label is shorter
+    const userName = text$2(r.user_given_name) || text$2(entry && entry.name_by_user);
     const device = {
       id, registryId: (entry && entry.id) || null, nwk: parseAddress(r.nwk), role, label: name, labelKind: "model", name,
       // The name the integration gave the device in Home Assistant's registry (shown on the map on request, spec 8).
-      haName: text$1(entry && entry.name) || text$1(r.name),
+      haName: text$2(entry && entry.name) || text$2(r.name),
       area: (areaId && reg.areas.get(areaId)) || null, areaId,
       // For the Entity tab (spec 9.2): the registry's firmware text and the device's Home Assistant entities.
-      firmware: text$1(entry && entry.sw_version), entities: entityIds(r),
-      vendor: text$1(r.manufacturer), model: text$1(r.model), powerSource,
+      firmware: text$2(entry && entry.sw_version), entities: entityIds(r),
+      vendor: text$2(r.manufacturer), model: text$2(r.model), powerSource,
       // Picture and sleep from the device's own signature (kinds.js); sleep may also come from a parent's entry below.
       kind: deviceKind(r.signature, role), sleepy: receiverOffWhenIdle(r.signature),
       // ZHA reports unknown power as "Battery or Unknown"; the interface calls an end device with it a battery device.
       battery: role === "end device" && /battery/i.test(powerSource || ""),
-      available: Boolean(r.available), lastSeen: text$1(r.last_seen),
+      available: Boolean(r.available), lastSeen: text$2(r.last_seen),
       parent: null, children: [], relayLoad: 0, rating: null, hasTable: false,
       tableSize: null, tableCapacity: null, tableCapacitySource: null, tableFull: null,
       parentLqi: null, parentFromStaleTable: false, possiblyStaleParents: [],
@@ -1978,10 +1978,10 @@ function normalize(rawDevices, { deviceRegistry, areaRegistry } = {}) {
       if (!subject) { unresolved.neighbours += 1; continue; }
       if (subject === id) continue;
       const lqi = parseLqi(n.lqi);
-      const relationship = text$1(n.relationship);
+      const relationship = text$2(n.relationship);
       const subjectDevice = byId.get(subject);
       // A signature without MAC capability flags: the neighbour entry's "receiver on when idle" tells sleep instead.
-      const rx = text$1(n.rx_on_when_idle);
+      const rx = text$2(n.rx_on_when_idle);
       if (subjectDevice.sleepy === null && (rx === "On" || rx === "Off")) subjectDevice.sleepy = rx === "Off";
       if (owner.available) {
         // The same neighbour can be listed twice in one table; keep the higher LQI and count the duplicate.
@@ -2011,7 +2011,7 @@ function normalize(rawDevices, { deviceRegistry, areaRegistry } = {}) {
       const destination = e && byNwk(e.dest_nwk);
       const nextHop = e && byNwk(e.next_hop);
       if (!destination || !nextHop) { unresolved.routes += 1; continue; }
-      routes.push({ owner: id, destination, nextHop, status: text$1(e.route_status) || "unknown",
+      routes.push({ owner: id, destination, nextHop, status: text$2(e.route_status) || "unknown",
         direct: destination === nextHop, stale: !owner.available });
     }
   }
@@ -4243,7 +4243,7 @@ const VALUE_MAP = Object.freeze([
 /** States that say "no value"; shown as "—", never as a value. */
 const NO_VALUE = new Set(["unavailable", "unknown", ""]);
 
-const domainOf = (entityId) => String(entityId).split(".", 1)[0];
+const domainOf$1 = (entityId) => String(entityId).split(".", 1)[0];
 
 /** The value Home Assistant knows for one attribute of an input cluster: { entityId, kind: "onoff" | "number",
  *  value (true/false or a number or text), unit } or null when there is no obvious entity or it has no value.
@@ -4255,7 +4255,7 @@ function knownValue(cluster, attribute, direction, entityIds, states) {
   if (!rule) return null;
   const candidates = (Array.isArray(entityIds) ? entityIds : []).filter((id) => {
     const s = Object.hasOwn(states, id) ? states[id] : null;
-    if (!s || !rule.domains.includes(domainOf(id))) return false;
+    if (!s || !rule.domains.includes(domainOf$1(id))) return false;
     const cls = s.attributes && s.attributes.device_class;
     return !rule.classes || rule.classes.includes(cls);
   });
@@ -5536,7 +5536,7 @@ const ROLE_MAP = {
 const RSSI_MIN = -128;
 const RSSI_MAX = 10;
 
-const text = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
+const text$1 = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
 const int$1 = (v) => (typeof v === "number" && Number.isInteger(v) ? v : null);
 
 /** Thread link quality 0-3, or null. */
@@ -5582,7 +5582,7 @@ function reading(reporter, subject, dir) {
   if (!dir || typeof dir !== "object") return null;
   const lqi = threadLqi(dir.lqi);
   const rssi = threadRssi(dir.rssi);
-  const strength = text(dir.strength);
+  const strength = text$1(dir.strength);
   if (lqi === null && rssi === null && strength === null && dir.lqi === undefined) return null; // an empty object
   const measured = strength !== "unknown" && ((lqi !== null && lqi > 0) || rssi !== null);
   return { reporter, subject, lqi, rssi, strength, measured, scale: "thread-lqi", relationship: null, rating: null };
@@ -5593,7 +5593,7 @@ function reading(reporter, subject, dir) {
 function largestNetwork(nodes) {
   const count = new Map();
   for (const n of nodes) {
-    const pan = text(n.ext_pan_id);
+    const pan = text$1(n.ext_pan_id);
     if (pan) count.set(pan.toLowerCase(), (count.get(pan.toLowerCase()) || 0) + 1);
   }
   return [...count.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([p]) => p)[0] || null;
@@ -5611,7 +5611,7 @@ function haBorderRouters(haThread, pan) {
   const inPan = (x) => Boolean(pan && x && typeof x.extended_pan_id === "string" && x.extended_pan_id.toLowerCase() === pan);
   for (const r of Array.isArray(haThread && haThread.routers) ? haThread.routers : []) {
     const address = inPan(r) ? extAddress(r.extended_address) : null;
-    if (address) routers.set(address, { name: text(r.instance_name), vendor: text(r.vendor_name), model: text(r.model_name) });
+    if (address) routers.set(address, { name: text$1(r.instance_name), vendor: text$1(r.vendor_name), model: text$1(r.model_name) });
   }
   const answer = haThread && haThread.datasets;
   const datasets = answer && Array.isArray(answer.datasets) ? answer.datasets : [];
@@ -5625,10 +5625,10 @@ function haBorderRouters(haThread, pan) {
  *  becomes a border router: the Matter server's own registry can miss a router Home Assistant found (#20). A
  *  commissioned Matter node (kind matter) keeps its own name and role. */
 function nodeRole(n, address, ha) {
-  const kind = text(n.kind);
+  const kind = text$1(n.kind);
   const known = ((kind === "border_router" || kind === "thread_unknown") && ha.routers.get(address)) || null;
   const isBorderRouter = kind === "border_router" || known !== null;
-  const mapped = ROLE_MAP[text(n.role) && text(n.role).toLowerCase()] || null;
+  const mapped = ROLE_MAP[text$1(n.role) && text$1(n.role).toLowerCase()] || null;
   return { kind, mapped, known, isBorderRouter, role: isBorderRouter ? "border router" : mapped ? mapped.role : "unknown",
     preferred: isBorderRouter && address !== null && address === ha.preferred };
 }
@@ -5640,13 +5640,13 @@ function nodeRole(n, address, ha) {
  *  entry otherwise: registry connections carry no Thread address, and the OTBR entry's data needs the OTBR commands,
  *  which return keys (spec 3.4). */
 function names(n, entry, { known, isBorderRouter, kind }, id) {
-  const userName = text(entry && entry.name_by_user);
-  const haName = text(entry && entry.name);
-  const vendor = text(n.vendor_name) || text(entry && entry.manufacturer) || known?.vendor || null;
-  const model = text(n.model_name) || text(entry && entry.model) || known?.model || null;
+  const userName = text$1(entry && entry.name_by_user);
+  const haName = text$1(entry && entry.name);
+  const vendor = text$1(n.vendor_name) || text$1(entry && entry.manufacturer) || known?.vendor || null;
+  const model = text$1(n.model_name) || text$1(entry && entry.model) || known?.model || null;
   const fallback = isBorderRouter ? "Border router"
     : kind === "matter" && int$1(n.node_id) !== null ? `Matter node ${n.node_id}` : `Thread device ${id.slice(-5)}`;
-  const label = userName || haName || known?.name || text(n.host_name) || model || fallback;
+  const label = userName || haName || known?.name || text$1(n.host_name) || model || fallback;
   return { label, labelKind: userName ? "user" : haName ? "ha" : "model", haName, vendor, model };
 }
 
@@ -5674,12 +5674,12 @@ function fromMatter(topology, { deviceRegistry, areaRegistry, entities, states, 
   unresolved.ignored = all.length - thread.length;
   if (!thread.length) return null;
   const pan = largestNetwork(thread);
-  const nodes = pan ? thread.filter((n) => !text(n.ext_pan_id) || text(n.ext_pan_id).toLowerCase() === pan) : thread;
+  const nodes = pan ? thread.filter((n) => !text$1(n.ext_pan_id) || text$1(n.ext_pan_id).toLowerCase() === pan) : thread;
   unresolved.ignored += thread.length - nodes.length;
   const registry = registryIndex(deviceRegistry);
   const entitiesOf = entitiesByDevice(entities, states); // empty without hass.entities: every kind stays unknown
   const areas = new Map();
-  for (const a of Array.isArray(areaRegistry) ? areaRegistry : []) if (a && a.area_id) areas.set(a.area_id, text(a.name));
+  for (const a of Array.isArray(areaRegistry) ? areaRegistry : []) if (a && a.area_id) areas.set(a.area_id, text$1(a.name));
   const ha = haBorderRouters(haThread, pan);
   // The Matter server lists a border router only where a Matter node's neighbour table names it with a live link
   // (matterjs-server main 0bf72c3, NetworkTopologyService.ts #build): one Home Assistant knows whose extended address
@@ -5705,7 +5705,7 @@ function fromMatter(topology, { deviceRegistry, areaRegistry, entities, states, 
     const device = {
       id, registryId: (entry && entry.id) || null, role,
       label, labelKind, name: haName || label, haName,
-      area: (areaId && areas.get(areaId)) || null, areaId, firmware: text(entry && entry.sw_version), entities: [],
+      area: (areaId && areas.get(areaId)) || null, areaId, firmware: text$1(entry && entry.sw_version), entities: [],
       vendor, model,
       // The snapshot names no power source; a border router is a mains device by nature (spec 8: wired).
       powerSource: isBorderRouter ? "Mains" : null,
@@ -5720,8 +5720,8 @@ function fromMatter(topology, { deviceRegistry, areaRegistry, entities, states, 
       parent: null, children: [], relayLoad: null, rating: null, tableRead: false,
       parentLqi: null, possiblyStaleParents: [],
       // Thread fields (spec 3.2), shown in the details.
-      nodeKey, nodeId: int$1(n.node_id), extAddress: address, rloc16: int$1(n.rloc16), extPanId: text(n.ext_pan_id),
-      threadRole: text(n.role), leader: Boolean(mapped && mapped.leader),
+      nodeKey, nodeId: int$1(n.node_id), extAddress: address, rloc16: int$1(n.rloc16), extPanId: text$1(n.ext_pan_id),
+      threadRole: text$1(n.role), leader: Boolean(mapped && mapped.leader),
       reed: Boolean(mapped && mapped.reed), matter: kind === "matter",
       // #20: false for a border router only Home Assistant's Thread integration lists; preferred: the preferred
       // border router of Home Assistant's preferred dataset.
@@ -7293,18 +7293,15 @@ function routeEnds(r, i, at) {
 }
 
 // SPDX-License-Identifier: MIT
-// What the path history needs of Thread (spec 5.8, 9.5, board M36): the window's text for a lane value (RSSI over link
-// quality, both written out), which devices have no history, and the History button's partner (#24). Pure. npm test
-const MINUS = "−";
-
-/** Pill text of a lane value [lqi, rssi] as the records hold it: "−75 dBm" over "LQI 3"; no RSSI leaves the first line out. */
+// What the path history needs of Thread (spec 5.8, 9.5, board M36): the window's text for a lane value (average, last
+// packet and link quality, one line each, as on the map), which devices have no history, and the History button's partner (#24). Pure. npm test
+/** Pill text of a lane value [lqi, rssi, last] as the records hold it, always every value whatever the map's switches
+ *  say: "avg −75" over "last −77" over "LQI 3"; a value the record lacks has no line, no entry is "?". */
 function entryText(entry) {
   if (!entry) return "?";
-  const [lqi, rssi] = entry;
-  const lines = [];
-  if (typeof rssi === "number") lines.push(`${rssi < 0 ? MINUS : ""}${Math.abs(rssi)} dBm`);
-  lines.push(typeof lqi === "number" ? `LQI ${lqi}` : "LQI ?");
-  return lines.join("\n");
+  const line = (name, value) => (value === null || value === undefined ? [] : [`${name} ${String(value).replace("-", "−")}`]);
+  const [lqi, rssi, last] = entry;
+  return [...line("avg", rssi), ...line("last", last), ...line("LQI", lqi)].join("\n");
 }
 
 /** Why what `device` hears can be in no record beyond the LQI it told others: "unread" where it is available and its
@@ -7409,8 +7406,9 @@ const thread = Object.freeze({
 
 // SPDX-License-Identifier: MIT
 // Reception history, network independent (spec 10.2, 5.8): decodes the answer of `meshroute_topology_explorer/history/records`
-// into snapshots in time order, and cuts the value series of one lane out of them (both networks: LQI, and RSSI where
-// the record has it; Thread has no walk, so these series are all a Thread pair gets). Pure functions. npm test
+// into snapshots in time order, and cuts the value series of one lane out of them (both networks: LQI, and for Thread
+// the average and the last packet's RSSI where the record has them; Thread has no walk, so these series are all a Thread
+// pair gets). Pure functions. npm test
 //
 // Times are epoch seconds, as the records give them.
 
@@ -7419,10 +7417,11 @@ const RANGES = Object.freeze({ "48h": 48 * 3600, "7d": 7 * 86400, "30d": 30 * 86
 /** Half width of a lane window centred on a record ("from a pill click"), and the length of "the last 48 h". */
 const LANE_HALF_WINDOW = 48 * 3600;
 
+const number = (v) => (Number.isFinite(v) ? v : null);
 const NO_TABLE = Object.freeze({ e: [], r: [], l: [], p: [] });
 
 /** Snapshots in time order from `{ k, records }`: [{ t, table, index, empty }]. `table` = { e: [[receiver, sender,
- *  lqi, rssi|null]], r: [[holder, destination, next hop, status]], l: [[device, [relays]]], p: [[child, parent]] } with keys resolved; a
+ *  lqi, rssi, last]] (each a number or null; last: the last packet's RSSI, #38), r: [[holder, destination, next hop, status]], l: [[device, [relays]]], p: [[child, parent]] } with keys resolved; a
  *  time-only record shares the previous snapshot's table object (same identity = unchanged, so caches can key on it).
  *  A `{k}` line among the records extends the key table (the file form). A row naming an unknown key is dropped; a
  *  time-only record before any full one has an empty table (`empty: true`). */
@@ -7441,7 +7440,7 @@ function decodeRecords(response) {
       const e = [];
       for (const x of rec.e) {
         const [rx, tx] = [key(x[0]), key(x[1])];
-        if (rx !== null && tx !== null) e.push([rx, tx, Number.isFinite(x[2]) ? x[2] : null, Number.isFinite(x[3]) ? x[3] : null]);
+        if (rx !== null && tx !== null) e.push([rx, tx, number(x[2]), number(x[3]), number(x[4])]);
       }
       const r = [];
       for (const x of Array.isArray(rec.r) ? rec.r : []) {
@@ -7465,32 +7464,30 @@ function decodeRecords(response) {
   return snapshots;
 }
 
-const byPair = new WeakMap(); // table -> Map "receiver|sender" -> [lqi, rssi]
+const byPair = new WeakMap(); // table -> Map "receiver|sender" -> [lqi, rssi, last]
 
-/** The value the receiver's table holds for the sender in a table: [lqi, rssi|null] or null. Indexed once per table. */
+/** The value the receiver's table holds for the sender in a table: [lqi, rssi, last] or null. Indexed once per table. */
 function entryOf(table, receiver, sender) {
   let m = byPair.get(table);
   if (!m) {
     m = new Map();
-    for (const [rx, tx, lqi, rssi] of table.e) m.set(`${rx}|${tx}`, [lqi, rssi]);
+    for (const [rx, tx, ...values] of table.e) m.set(`${rx}|${tx}`, values);
     byPair.set(table, m);
   }
   return m.get(`${receiver}|${sender}`) || null;
 }
 
-/** Points of one direction: [t, lqi(, rssi)] for a record with the entry, [t, null] for one without (a gap). */
+const GAP$1 = Object.freeze([null, null, null]);
+
+/** Points of one direction, one per record: [t, lqi, rssi, last], all three null for a record without the entry (a gap). */
 function points(snapshots, receiver, sender) {
-  return snapshots.map((s) => {
-    const v = entryOf(s.table, receiver, sender);
-    if (!v || s.empty) return [s.t, null];
-    return v[1] === null ? [s.t, v[0]] : [s.t, v[0], v[1]];
-  });
+  return snapshots.map((s) => [s.t, ...((!s.empty && entryOf(s.table, receiver, sender)) || GAP$1)]);
 }
 
 /** Both directions of one lane over a window of the snapshots (`snapshots` as decodeRecords gives them):
  *  { a, b, from, to, aHearsB, bHearsA, firstSeen, context }. `aHearsB` is a's own table value for b (a is the
- *  receiver), `bHearsA` the reverse, each [t, lqi(, rssi)] or [t, null] where a record lacks the entry, one point per
- *  record in the window. Window: { center } = centred +-48 h (pill click; `half` overrides the half width) or
+ *  receiver), `bHearsA` the reverse, each one point [t, lqi, rssi, last] per record in the window (null where the record
+ *  lacks the value). Window: { center } = centred +-48 h (pill click; `half` overrides the half width) or
  *  { last } = the last 48 h before the newest record (lane row; a number of seconds overrides), or { from, to }.
  *  `firstSeen` = { aHearsB, bHearsA }: the time of the first record in all of `snapshots` that has the entry (null if
  *  none): when the lane first appears. `context` is passed through: the route and hop the lane was opened from (see
@@ -7549,7 +7546,7 @@ function liveContext(live) {
 }
 
 /** The snapshot with its end devices' parents: { table, parent } where `parent` maps child -> its one parent and `table`
- *  is the snapshot plus an empty listing [parent, child, null, null] where the parent's table has none (the engine takes
+ *  is the snapshot plus an empty listing [parent, child] without values where the parent's table has none (the engine takes
  *  a parent from the parent's "Child" listing). Parents come from the record's `p` (spec 10.2); a child with two
  *  (stale tables) takes the one that lists it with the better reading, then the lower key. Only a known end device with
  *  a router or coordinator parent counts. A record without any `p` (older files) falls back to the live "Child"
@@ -7578,7 +7575,7 @@ function prepare(ctx, table) {
   for (const [child, list] of cands) {
     const best = [...list].sort((x, y) => (y[1] - x[1]) || (x[0] < y[0] ? -1 : 1))[0][0];
     parent.set(child, best);
-    if (!seen.has(`${best}|${child}`)) extra.push([best, child, null, null]);
+    if (!seen.has(`${best}|${child}`)) extra.push([best, child, null, null, null]);
   }
   out = { table: extra.length ? { ...table, e: table.e.concat(extra) } : table, parent };
   ctx.prepared.set(table, out);
@@ -7761,7 +7758,7 @@ function hopContext(timeline, direction, point, hopIndex, ghost = false) {
  *  ({ rawDevices, deviceRegistry, areaRegistry, configEntries }); "thread" needs nothing (it has no walks).
  *  - snapshots: decodeRecords' list.
  *  - timeline(a, b): { a, b, points: [{ t, index, there, back }], spans } (walks are null for Thread; Thread points are
- *    { t, index, aHearsB, bHearsA } = [lqi, rssi] or null).
+ *    { t, index, aHearsB, bHearsA } = [lqi, rssi, last] or null).
  *  - walkAt(a, b, index): the full-engine walk there and back at a record: { t, there, back } (map and metro view).
  *  - networkAt(index): the full rebuilt Network at a record.
  *  - device(key): the live device for a hop node's symbol, or a placeholder.
@@ -11125,11 +11122,19 @@ const HISTORY_TEXTS = Object.freeze({
   "history.lane_axis_rssi": "RSSI (dBm)",
   "history.lane_table": "Show as table",
   "history.lane_chart": "Show as chart",
-  "history.lane_hover": "{time}: {x} hears {y} {a}, {y} hears {x} {b}",
+  "history.lane_value_avg": "avg {v} dBm",
+  "history.lane_value_last": "last {v} dBm",
+  "history.lane_value_lqi": "LQI {v}",
+  "history.lane_no_value": "no value",
+  "history.lane_key_rssi": "dBm: line = average, hollow points = last packet",
+  "history.lane_told": "{name}: LQI only, as {other} was told it",
   "history.lane_no_values": "no values: no record of {name} hearing {other} in this window",
   "history.lane_no_values_unread": "not recorded, because the table of {name} cannot be read",
   "history.lane_none": "no record",
   "history.lane_col_time": "Time",
+  "history.lane_col_avg": "avg (dBm)",
+  "history.lane_col_last": "last (dBm)",
+  "history.lane_col_lqi": "LQI",
   "history.close": "Close",
   "history.pill_title": "History: {a} ⇄ {b}",
   "history.link_title": "Direct link: {a} ⇄ {b}",
@@ -11754,12 +11759,12 @@ function directRoute(tl, point, caps, table) {
     weakest: false, ghost: false, pointIndex: point.index });
   const items = [link("there", a, b, point.bHearsA), link("back", b, a, point.aHearsB)];
   const seen = new Set();
-  for (const [rx, tx, lqi, rssi] of table ? table.e : []) {
+  for (const [rx, tx, ...values] of table ? table.e : []) {
     if (!(rx === a || rx === b || tx === a || tx === b) || (rx === a && tx === b) || (rx === b && tx === a)) continue;
     const key = `${tx}>${rx}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    items.push({ kind: "neighbour", dir: "there", hopIndex: 0, sender: tx, hearer: rx, text: caps.entryText([lqi, rssi]), weakest: false,
+    items.push({ kind: "neighbour", dir: "there", hopIndex: 0, sender: tx, hearer: rx, text: caps.entryText(values), weakest: false,
       ghost: false, pointIndex: point.index });
   }
   return { t: point.t, index: point.index, ids: { there: [a, b], back: [b, a] }, items };
@@ -11791,20 +11796,23 @@ function columnOrder(sequences) {
 
 /** Size and candidate places of a hop's pill on its lane, best first: the map's first choice (a quarter before the
  *  arrowhead, at most four symbol diameters), the middle, then every place along the lane nearest to the first first (a
- *  pill that collides slides along its own lane, board M30). A lane with no room still gets its middle. */
+ *  pill that collides slides along its own lane, board M30), then the same places beside the lane, up to a whole
+ *  pill out, as near as possible and its own side first. A lane with no room still gets its middle. */
 function pillSpots(lane, text, size, measure) {
-  const lines = text.split("\n");
-  const { w, h } = pillSize(Math.max(...lines.map((l) => measure(l))));
-  const height = lines.length > 1 ? h * 1.7 : h;
-  const dists = pillDistances(lane, size, w, height);
+  const { w, h } = pillBox(text, measure);
+  const dists = pillDistances(lane, size, w, h);
   const first = dists.length ? dists[0] : lane.len / 2;
-  const along = w * Math.abs(lane.ux) + height * Math.abs(lane.uy);
+  const along = w * Math.abs(lane.ux) + h * Math.abs(lane.uy);
   const run = (from, to) => { const out = []; for (let d = from; d <= to; d += 4) out.push(d); return out.sort((p, q) => Math.abs(p - first) - Math.abs(q - first)); };
   // Clear of the arrowhead first; on a short lane crowded by the other direction's pill, anywhere along the lane.
   const strict = run(VALUE.tip + along / 2, lane.len - VALUE.end - along / 2);
   const relaxed = run(along / 2 + 2, lane.len - along / 2 - 2);
   const all = [...(dists.length ? dists : [lane.len / 2]), ...strict, ...relaxed];
-  return { w, h: height, spots: all.map((d) => pillCentre(lane, d)) };
+  const on = all.map((d) => pillCentre(lane, d));
+  const out = w * Math.abs(lane.nx) + h * Math.abs(lane.ny); // the box's extent across the lane
+  const beside = [0.4, -0.4, 0.6, -0.6, 0.8, -0.8, 1, -1].map((k) => k * (out + 4))
+    .flatMap((k) => on.map(([x, y]) => [x + lane.nx * k, y + lane.ny * k]));
+  return { w, h, spots: [...on, ...beside] };
 }
 
 const box = (x, y, w, h, pad = 2) => ({ x: x - w / 2 - pad, y: y - h / 2 - pad, w: w + 2 * pad, h: h + 2 * pad });
@@ -11812,8 +11820,8 @@ const area = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x
 const clash = (r, others) => others.reduce((sum, o) => sum + area(r, o), 0);
 
 /** Give every lane link its pill: the links in order claim their first free place (current route before ghosts); a
- *  pill that would cover a symbol or an earlier pill slides along its own lane, and where nothing is free the place with
- *  the least overlap is taken, never dropped. Returns the placed pill boxes (for the labels to avoid). */
+ *  pill that would cover a symbol or an earlier pill slides along its own lane, then steps beside it, and where nothing
+ *  is free the place with the least overlap is taken, never dropped. Returns the placed pill boxes (for the labels to avoid). */
 function placePills(links, size, measure, symbols) {
   const placed = [];
   for (const link of links) {
@@ -11906,7 +11914,7 @@ function metroLayout({ route, structure = routeStructure(route), width, height, 
     const sign = it.dir === "there" ? -1 : 1;
     const [y0, cy] = [y + (sign * size) / 2, y + sign * (size / 2 + 44)];
     const curve = { x0: x0, y0, cx: (x0 + x1) / 2, cy, x1, y1: y0 };
-    const { w, h } = pillSize(measure(it.text));
+    const { w, h } = pillBox(it.text, measure);
     links.push({ ...it, curve, pill: { x: quad(x0, curve.cx, x1, 0.5), y: quad(y0, cy, y0, 0.5), w, h, text: it.text } });
   }
   const symbols = stations.map((s) => box(s.x, s.y, size, size, 0));
@@ -12015,13 +12023,6 @@ function linePath(points, x, y) {
   return d;
 }
 
-/** The value of series points at the record nearest to t: { t, value } or null for an empty series. */
-function nearestPoint(points, t) {
-  let best = null;
-  for (const p of points) if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
-  return best;
-}
-
 /** An axis tick's label: the date at a day boundary, else the time of day, so a 12 h tick is never read as the date. */
 function tickText(tick, locale = "en", zone = undefined) {
   return tick.day ? dayText(tick.t, locale, zone) : timeText(tick.t, locale, zone).split(" ").pop();
@@ -12121,15 +12122,15 @@ function drawRoute(ctx, layout, { theme, dpr, width, height, deviceOf, sel, mode
     ctx.fillText(name.length > room ? `${name.slice(0, room - 1)}…` : name, s.x, s.y + (above ? -size / 2 - 9 : size / 2 + 10));
     ctx.globalAlpha = 1;
   }
-  const hits = [];
-  for (const it of layout.links.filter((l) => l.pill)) {
+  // The last ones first: where no place was free, the route's own values lie over neighbours and ghosts.
+  const pills = layout.links.filter((l) => l.pill);
+  for (const it of [...pills].reverse()) {
     const picked = sel && sel.dir === it.dir && sel.sender === it.sender && sel.hearer === it.hearer;
     const color = it.weakest ? colors.weak : colors[it.dir];
     drawPill(ctx, { ...it.pill, color: picked ? theme.accent : color, alpha: it.ghost ? GHOST_ALPHA : 1,
       line: picked ? 3 : it.weakest ? 2.2 : 1, dash: it.ghost ? [3, 2] : null }, theme);
-    hits.push({ item: it, x: it.pill.x, y: it.pill.y, w: it.pill.w + 4, h: it.pill.h + 4 });
   }
-  return hits;
+  return pills.map((it) => ({ item: it, x: it.pill.x, y: it.pill.y, w: it.pill.w + 4, h: it.pill.h + 4 }));
 }
 
 /** The pill under a point, or null (ghosts too). */
@@ -12182,7 +12183,7 @@ function createRouteView(ctx) {
     const near = route && !ctx.walks ? route.items.filter((i) => i.kind === "neighbour") : [];
     const name = (id) => ctx.deviceOf(id).label || id;
     neighbourNote.textContent = ctx.walks || !route ? "" : near.length
-      ? t("history.neighbours", { list: near.map((i) => `${name(i.sender === route.ids.there[0] || i.sender === route.ids.there[1] ? i.hearer : i.sender)} (${i.text.replace("\n", ", ")})`).join("; ") })
+      ? t("history.neighbours", { list: near.map((i) => `${name(i.sender === route.ids.there[0] || i.sender === route.ids.there[1] ? i.hearer : i.sender)} (${i.text.replaceAll("\n", ", ")})`).join("; ") })
       : t("history.no_neighbours");
     neighbourNote.hidden = state.mode !== "metro" || !neighbourNote.textContent;
     drawSlider(width);
@@ -12261,7 +12262,7 @@ const CHAR = 6.3; // px per character of the 12 px labels, enough to decide what
  *  weakest hop at the first record of each band and wherever it changes. labelOf(id) gives a device's name. Returns
  *  { bands: [{ from, to, full, gap }] (to = the next band's start; the last ends at its last record), series: [[t,
  *  pct|null]], notes: [{ t, pct, text }] }. */
-function directionModel({ tl, dir, labelOf, t, locale, zone }) {
+function directionModel$1({ tl, dir, labelOf, t, locale, zone }) {
   const sig = (w) => `${w.ids.join(">")}${w.complete ? "" : `!${w.reason}`}`;
   const bands = [];
   const series = [];
@@ -12336,7 +12337,7 @@ function renderTimeline(container, ctx) {
   const y = scale([0, 100], [92, 6]);
   for (const dir of ["there", "back"]) {
     const [s, e] = dir === "there" ? [ctx.a, ctx.b] : [ctx.b, ctx.a];
-    const m = directionModel({ tl, dir, labelOf, t, locale: t.formatLocale, zone: ctx.zone });
+    const m = directionModel$1({ tl, dir, labelOf, t, locale: t.formatLocale, zone: ctx.zone });
     const color = colors[dir];
     const g = svg("svg", { viewBox: `0 0 ${width} 150`, width: "100%", class: "hist-timeline", role: "img",
       "aria-label": `${t(`history.${dir}`)}: ${t("history.direction", { from: labelOf(s), to: labelOf(e) })}` });
@@ -12386,6 +12387,110 @@ function renderTimeline(container, ctx) {
       h("h4", {}, h("span", { class: `dot ${dir}` }), `${t(`history.${dir}`)} `, h("small", { class: "muted", text: t("history.direction", { from: labelOf(s), to: labelOf(e) }) })),
       g, h("p", { class: "small muted", text: t("history.weakest") })));
   }
+}
+
+// SPDX-License-Identifier: MIT
+// The charts of the Direct link tab as SVG (spec 9.5, boards M36, M43): LQI over time, and below it for Thread the RSSI
+// over the same time, the average as a line and the last packet as hollow points on a fine dotted line; blue "Y hears X",
+// orange "X hears Y". Colours of text, grid and areas come from the stylesheet, so they follow the theme. npm test
+
+const LEFT = 34;
+const RIGHT = 8;
+const TOP = 8;
+const BOTTOM = 22;
+/** Below this many records every point is drawn; above it the line alone, with the points that have no line. Own choice. */
+const DENSE = 40;
+const AREA_TEXT = { after_now: "history.lane_after_now", not_used: "history.lane_not_used", none: "history.lane_none" };
+const AXES = {
+  lqi: { height: 170, values: ["lqi"], label: "history.lane_axis_lqi" },
+  rssi: { height: 120, values: ["avg", "last"], label: "history.lane_axis_rssi" },
+};
+
+const text = (attrs, content) => { const el = svg("text", { class: "lbl", ...attrs }); el.textContent = content; return el; };
+const drawn = (points) => points.map((p) => p[1]).filter((v) => v !== null);
+
+/** The value range of an axis: LQI 0 to its maximum; RSSI from -100 to -30 dBm, wider where a value lies outside, and
+ *  never above 0 dBm, as no value is. */
+function domainOf(kind, model, lqiMax) {
+  if (kind === "lqi") return [0, lqiMax];
+  const values = [model.blue, model.orange].flatMap((d) => [...drawn(d.avg), ...drawn(d.last)]);
+  return [Math.min(-100, ...values) - 5, Math.min(0, Math.max(-30, ...values) + 5)];
+}
+
+/** One chart of the model (history-lane.js laneModel). kind "lqi" | "rssi"; ctx: { t, theme, width, lqiMax, now,
+ *  clickedText }. Returns { el, kind, x, y (scales), left, right, top, bottom (the plot, px in the viewBox), width }. */
+function laneChart(model, kind, ctx) {
+  const { height, label } = AXES[kind];
+  const plot = { left: LEFT, right: ctx.width - RIGHT, top: TOP, bottom: height - BOTTOM };
+  const domain = domainOf(kind, model, ctx.lqiMax);
+  const el = svg("svg", { viewBox: `0 0 ${ctx.width} ${height}`, width: "100%", class: "hist-chart", role: "img", "aria-label": ctx.t(label) });
+  const chart = { el, kind, ...plot, width: ctx.width, x: scale([model.from, model.to], [plot.left, plot.right]),
+    y: scale(domain, [plot.bottom, plot.top]) };
+  drawAreas(chart, model, ctx);
+  drawAxes(chart, model, domain, ctx);
+  drawSeries(chart, model, ctx);
+  drawTimes(chart, model, ctx);
+  return chart;
+}
+
+/** The areas without records or without the link, named in the upper chart where the name fits. */
+function drawAreas({ el, kind, x, top, bottom }, model, { t }) {
+  for (const r of model.regions) {
+    const [x0, x1] = [x(r.from), x(r.to)];
+    el.append(svg("rect", { x: x0, y: top, width: Math.max(0, x1 - x0), height: bottom - top, class: `region ${r.kind}` }));
+    if (kind !== "lqi" || x1 - x0 <= 60) continue;
+    const atEnd = r.kind === "after_now";
+    el.append(text({ x: atEnd ? x1 - 4 : x0 + 4, y: top + 11, "text-anchor": atEnd ? "end" : "start" }, t(AREA_TEXT[r.kind])));
+  }
+}
+
+/** Three value lines with their numbers, and the time ticks. */
+function drawAxes({ el, x, y, left, right, bottom, width }, model, [low, high], { t }) {
+  for (const v of [low, (low + high) / 2, high].map(Math.round)) {
+    el.append(svg("line", { x1: left, x2: right, y1: y(v), y2: y(v), class: "grid" }), text({ x: left - 4, y: y(v) + 3, "text-anchor": "end" }, String(v)));
+  }
+  for (const k of timeTicks(model.from, model.to, Math.max(2, Math.floor(width / 80)))) {
+    el.append(text({ x: x(k.t), y: bottom + 16, "text-anchor": "middle" }, tickText(k, t.formatLocale)));
+  }
+}
+
+/** Both directions' values: the average (or the LQI) first, the last packet over it. */
+function drawSeries(chart, model, { theme }) {
+  const colors = directionColors(theme);
+  const sparse = model.records.length < 3; // points only
+  for (const name of AXES[chart.kind].values) {
+    const [blue, orange] = [model.blue[name], model.orange[name]];
+    const last = name === "last" ? " last" : "";
+    // Orange lies over blue. Where both have the same value (often with LQI 0 to 3) blue shows through: dashes on the
+    // line, a rim around the point.
+    const same = blue.map(([t, v], i) => [t, v === orange[i][1] ? v : null]);
+    if (!sparse) {
+      for (const [points, color, extra] of [[blue, colors.there, ""], [orange, colors.back, ""], [same, colors.there, " same"]]) {
+        chart.el.append(svg("path", { d: linePath(points, chart.x, chart.y), stroke: color, class: `line${last}${extra}` }));
+      }
+    }
+    drawPoints(chart, blue, colors.there, last, (i) => (same[i][1] === null ? 0 : 1.6));
+    drawPoints(chart, orange, colors.back, last, () => 0);
+  }
+}
+
+/** The points of one series; rim(i): how much larger point i is. A dense series is its line alone, but a value between
+ *  two gaps keeps its point, as it has no line to show it. */
+function drawPoints({ el, x, y }, points, color, last, rim) {
+  const alone = (i) => [points[i - 1], points[i + 1]].every((p) => !p || p[1] === null);
+  points.forEach(([t, v], i) => {
+    if (v === null || !(points.length < DENSE || alone(i))) return;
+    el.append(svg("circle", { cx: x(t), cy: y(v), r: (last ? 3 : 2.4) + rim(i), [last ? "stroke" : "fill"]: color, class: `pt${last}` }));
+  });
+}
+
+/** The lines at now and at the clicked record, the latter with its value in the upper chart. */
+function drawTimes({ el, kind, x, top, bottom }, model, { now, clickedText }) {
+  const line = (t, cls) => svg("line", { x1: x(t), x2: x(t), y1: top, y2: bottom, class: cls });
+  if (now >= model.from && now <= model.to) el.append(line(now, "now"));
+  if (model.clicked === null) return;
+  el.append(line(model.clicked, "clicked"));
+  if (kind === "lqi" && clickedText) el.append(text({ x: x(model.clicked) + 4, y: bottom - 6 }, clickedText));
 }
 
 // SPDX-License-Identifier: MIT
@@ -12572,21 +12677,27 @@ function renderLegend(container, { t, theme, fill, roles, devices = [], links })
 }
 
 // SPDX-License-Identifier: MIT
-// The Direct link tab (spec 9.5, boards M36 and M35): both directions of one lane over a window, as LQI against time on one
-// axis (blue "Y hears X", orange "X hears Y"), the dashed line at the clicked record, the areas "after now" and "lane
-// not used yet", a hover crosshair with both values, a table alternative; Thread adds an RSSI chart below, never a
-// second axis. Above the chart the lane strip: the route the pill belonged to with the lane's two nodes ringed.
+// The Direct link tab (spec 9.5, boards M36, M35, M43): both directions of one lane over a window (blue "Y hears X",
+// orange "X hears Y") as charts (history-lane-chart.js) or as a table, the values at the pointer as text, and why a
+// direction has none. Above the charts the lane strip: the route the pill belonged to with the lane's two nodes ringed.
 // Model pure, drawing as SVG and the legend's symbol swatches. npm test
 
 /** The lane window choices around a clicked record, as [key, half width in seconds]. */
 const LANE_WINDOWS = Object.freeze([["24h", 86400], ["48h", 2 * 86400], ["7d", 7 * 86400], ["30d", 30 * 86400]]);
+/** A direction's values in the order they are written everywhere, with their place in a lane point. */
+const VALUES = Object.freeze([["avg", 2], ["last", 3], ["lqi", 1]]);
 
-/** What the chart draws: series (X hears Y orange, Y hears X blue) as [t, value|null] for LQI and RSSI, the regions
- *  without a lane or without records, the clicked time. `lane` = history.lane(...) (X = lane.a, Y = lane.b); now: epoch
- *  seconds; firstRecord: the time of the first loaded record or null. */
+const has = (points) => points.some((p) => p[1] !== null);
+
+/** One direction of the lane: the receiver and sender, and per value the points [t, value|null], one per record. */
+function directionModel(receiver, sender, points) {
+  return { receiver, sender, ...Object.fromEntries(VALUES.map(([name, at]) => [name, points.map((p) => [p[0], p[at]])])) };
+}
+
+/** What the charts draw: the records' times, per direction (X hears Y orange, Y hears X blue) the series avg, last and
+ *  lqi, the regions without a lane or without records, the clicked time. `lane` = history.lane(...) (X = lane.a, Y =
+ *  lane.b); now: epoch seconds; firstRecord: the time of the first loaded record or null. */
 function laneModel({ lane, now, firstRecord }) {
-  const lqi = (pts) => pts.map(([t, v]) => [t, v]);
-  const rssi = (pts) => pts.map((p) => [p[0], p.length > 2 ? p[2] : null]);
   const used = [lane.firstSeen.aHearsB, lane.firstSeen.bHearsA].filter((v) => v !== null);
   const usedFrom = used.length ? Math.min(...used) : null;
   const regions = [];
@@ -12595,73 +12706,16 @@ function laneModel({ lane, now, firstRecord }) {
   if (dataFrom > lane.from) regions.push({ kind: "none", from: lane.from, to: Math.min(dataFrom, lane.to) });
   const limit = usedFrom === null ? Math.min(now, lane.to) : usedFrom;
   if (limit > Math.max(dataFrom, lane.from)) regions.push({ kind: "not_used", from: Math.max(dataFrom, lane.from), to: Math.min(limit, lane.to) });
-  const hasRssi = [...lane.aHearsB, ...lane.bHearsA].some((p) => p.length > 2);
-  return { from: lane.from, to: lane.to, orange: lqi(lane.aHearsB), blue: lqi(lane.bHearsA),
-    orangeRssi: rssi(lane.aHearsB), blueRssi: rssi(lane.bHearsA), hasRssi, regions, clicked: lane.context ? lane.context.t : null,
-    records: lane.aHearsB.length };
+  return { from: lane.from, to: lane.to, records: lane.aHearsB.map(([t]) => ({ t })), regions, clicked: lane.context ? lane.context.t : null,
+    orange: directionModel(lane.a, lane.b, lane.aHearsB), blue: directionModel(lane.b, lane.a, lane.bHearsA) };
 }
 
-const AREA_TEXT = { after_now: "history.lane_after_now", not_used: "history.lane_not_used", none: "history.lane_none" };
+const hasRssi = (direction) => has(direction.avg) || has(direction.last);
 
-/** One chart as SVG. kind "lqi" (0..max) or "rssi" (dBm, auto range); width in px. Returns { svg, at(clientX) }. */
-function chart(model, { t, theme, width, kind, max, now, clickedText, onHover }) {
-  const colors = directionColors(theme);
-  const [left, top, bottom] = [34, 8, 22];
-  const height = kind === "lqi" ? 170 : 120;
-  const series = kind === "lqi" ? [[model.blue, colors.there], [model.orange, colors.back]] : [[model.blueRssi, colors.there], [model.orangeRssi, colors.back]];
-  const values = series.flatMap(([pts]) => pts.map((p) => p[1]).filter((v) => v !== null));
-  const domain = kind === "lqi" ? [0, max] : [Math.min(-100, ...values) - 5, Math.max(-30, ...values) + 5];
-  const x = scale([model.from, model.to], [left, width - 8]);
-  const y = scale(domain, [height - bottom, top]);
-  const g = svg("svg", { viewBox: `0 0 ${width} ${height}`, width: "100%", class: "hist-chart", role: "img",
-    "aria-label": t(kind === "lqi" ? "history.lane_axis_lqi" : "history.lane_axis_rssi") });
-  for (const r of model.regions) {
-    const rect = svg("rect", { x: x(r.from), y: top, width: Math.max(0, x(r.to) - x(r.from)), height: height - bottom - top, class: `region ${r.kind}` });
-    g.append(rect);
-    if (kind === "lqi" && x(r.to) - x(r.from) > 60) {
-      const tx = svg("text", { x: r.kind === "after_now" ? x(r.to) - 4 : x(r.from) + 4, y: top + 11, class: "lbl",
-        "text-anchor": r.kind === "after_now" ? "end" : "start" });
-      tx.textContent = t(AREA_TEXT[r.kind]);
-      g.append(tx);
-    }
-  }
-  const ticks = kind === "lqi" ? [0, Math.round(max / 2), max] : [Math.round(domain[0]), Math.round((domain[0] + domain[1]) / 2), Math.round(domain[1])];
-  for (const v of ticks) {
-    g.append(svg("line", { x1: left, x2: width - 8, y1: y(v), y2: y(v), class: "grid" }));
-    const lb = svg("text", { x: left - 4, y: y(v) + 3, "text-anchor": "end", class: "lbl" }); lb.textContent = String(v); g.append(lb);
-  }
-  for (const k of timeTicks(model.from, model.to, Math.max(2, Math.floor(width / 80)))) {
-    const lb = svg("text", { x: x(k.t), y: height - 6, "text-anchor": "middle", class: "lbl" });
-    lb.textContent = tickText(k, t.formatLocale);
-    g.append(lb);
-  }
-  const sparse = model.records < 3;
-  for (const [pts, color] of series) {
-    if (!sparse) g.append(svg("path", { d: linePath(pts, x, y), fill: "none", stroke: color, "stroke-width": 1.6, class: "line" }));
-    for (const [tt, v] of pts) if (v !== null && (sparse || pts.length < 40)) g.append(svg("circle", { cx: x(tt), cy: y(v), r: 2.4, fill: color, class: "pt" }));
-  }
-  if (now >= model.from && now <= model.to) g.append(svg("line", { x1: x(now), x2: x(now), y1: top, y2: height - bottom, class: "now" }));
-  if (model.clicked !== null) {
-    g.append(svg("line", { x1: x(model.clicked), x2: x(model.clicked), y1: top, y2: height - bottom, class: "clicked" }));
-    if (kind === "lqi" && clickedText) {
-      const tx = svg("text", { x: x(model.clicked) + 4, y: height - bottom - 6, class: "lbl" }); tx.textContent = clickedText; g.append(tx);
-    }
-  }
-  const cross = svg("line", { y1: top, y2: height - bottom, class: "cross", visibility: "hidden" });
-  g.append(cross);
-  const at = (clientX) => {
-    const r = g.getBoundingClientRect();
-    return model.from + ((((clientX - r.left) * width) / Math.max(1, r.width)) - left) / (width - 8 - left) * (model.to - model.from);
-  };
-  g.addEventListener("pointermove", (e) => {
-    const tt = at(e.clientX);
-    const p = nearestPoint(model.blue.length ? model.blue : model.orange, tt);
-    if (!p) return;
-    cross.setAttribute("x1", x(p[0])); cross.setAttribute("x2", x(p[0])); cross.setAttribute("visibility", "visible");
-    onHover(p[0]);
-  });
-  g.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); onHover(null); });
-  return g;
+/** A direction's values at record `i` as texts: "avg −27 dBm", "last −92 dBm", "LQI 3"; empty for a record without it. */
+function valueTexts(t, direction, i) {
+  return VALUES.map(([name]) => [name, direction[name][i][1]]).filter(([, v]) => v !== null)
+    .map(([name, v]) => t(`history.lane_value_${name}`, { v: String(v).replace("-", "−") }));
 }
 
 /** The lane strip: the route's nodes in travel order, the lane's two nodes ringed with the two directions between them
@@ -12687,53 +12741,103 @@ function laneStrip({ ids, pair, deviceOf, theme, t }) {
   return h("div", { class: "hist-strip", role: "group" }, items);
 }
 
+/** Why a direction has no value in the window, never a silent empty series: an end device keeps no neighbour table, a
+ *  border router's cannot be read, so what they hear is in no record; else no record has it. Null where it has one. */
+function emptyNote(ctx, { receiver, sender, ...direction }) {
+  if (VALUES.some(([name]) => has(direction[name]))) return null;
+  const why = ctx.noTable(ctx.deviceOf(receiver));
+  return ctx.t(why ? `history.lane_no_values_${why}` : "history.lane_no_values", { name: ctx.labelOf(receiver), other: ctx.labelOf(sender) });
+}
+
+/** Where a direction's LQI comes from when its receiver's table cannot be read: the sender was told it. Null else. */
+function toldNote(ctx, direction) {
+  const told = has(direction.lqi) && !hasRssi(direction) && ctx.noTable(ctx.deviceOf(direction.receiver)) === "unread";
+  return told ? ctx.t("history.lane_told", { name: ctx.labelOf(direction.receiver), other: ctx.labelOf(direction.sender) }) : null;
+}
+
+/** "A hears B" of a direction. */
+const hears = (ctx, { receiver, sender }) => ctx.t("history.lane_hears", { x: ctx.labelOf(sender), y: ctx.labelOf(receiver) });
+
+/** The colours' meaning, with the notes on what is missing and what a last packet looks like. */
+function legend(ctx, model) {
+  const colors = directionColors(ctx.theme);
+  const entry = (color, direction) => {
+    const note = emptyNote(ctx, direction);
+    return h("span", { class: "hist-key" }, h("i", { class: "key", style: { background: color } }), hears(ctx, direction),
+      note ? [": ", h("span", { class: "muted", text: note })] : null);
+  };
+  const notes = [has(model.blue.last) || has(model.orange.last) ? ctx.t("history.lane_key_rssi") : null, toldNote(ctx, model.blue), toldNote(ctx, model.orange)];
+  return h("div", { class: "hist-legend small" }, entry(colors.there, model.blue), entry(colors.back, model.orange),
+    notes.filter(Boolean).map((text) => h("span", { class: "muted", text })));
+}
+
+/** The charts' alternative: per record the time and each direction's values. With RSSI a direction has a column per
+ *  value it has in the window (average, last packet, LQI), else the one of its LQI. */
+function table(ctx, model) {
+  const directions = [model.orange, model.blue];
+  const grouped = directions.some(hasRssi);
+  const columns = (d) => VALUES.map(([name]) => name).filter((name) => name === "lqi" || has(d[name]));
+  const th = (text, attrs = {}) => h("th", { text, ...attrs });
+  const head = [h("tr", {}, th(ctx.t("history.lane_col_time"), { scope: "col", rowSpan: grouped ? 2 : 1 }),
+    directions.map((d) => (grouped ? th(hears(ctx, d), { scope: "colgroup", colSpan: columns(d).length }) : th(hears(ctx, d), { scope: "col" }))))];
+  if (grouped) head.push(h("tr", {}, directions.map((d) => columns(d).map((name, i) => th(ctx.t(`history.lane_col_${name}`), { scope: "col", class: i ? "" : "first" })))));
+  const cell = (v, i) => h("td", { class: i ? "num" : "num first", text: v === null ? "–" : String(v).replace("-", "−") });
+  const rows = model.records.map(({ t }, i) => h("tr", {}, h("td", { text: timeText(t, ctx.t.formatLocale, ctx.zone) }),
+    directions.map((d) => columns(d).map((name, at) => cell(d[name][i][1], at)))));
+  return h("div", { class: "scroll" }, h("table", { class: "hist-table" }, h("thead", {}, head), h("tbody", {}, rows)));
+}
+
+/** The charts with the values at the pointer as text below them, and the legend. */
+function charts(ctx, model) {
+  const { t } = ctx;
+  const readout = h("div", { class: "small hist-readout", "aria-live": "off" });
+  const opts = { t, theme: ctx.theme, width: Math.max(300, ctx.width || 600), lqiMax: ctx.lqiMax, now: ctx.now, clickedText: ctx.clickedText };
+  const list = [laneChart(model, "lqi", opts), ...([model.blue, model.orange].some(hasRssi) ? [laneChart(model, "rssi", opts)] : [])];
+  const show = (i) => {
+    if (i === null) { readout.replaceChildren(); return; }
+    const values = (d) => `${hears(ctx, d)}: ${valueTexts(t, d, i).join(", ") || t("history.lane_no_value")}`;
+    readout.replaceChildren(h("b", { text: timeText(model.records[i].t, t.formatLocale, ctx.zone) }), ` · ${values(model.orange)} · ${values(model.blue)}`);
+  };
+  for (const chart of list) hover(chart, model, show);
+  return [h("div", { class: "hist-charts" }, list.map((c) => c.el)), readout, legend(ctx, model)];
+}
+
+/** The crosshair of one chart: the line at the record nearest to the pointer. */
+function hover({ el, x, left, right, top, bottom, width }, model, show) {
+  const cross = svg("line", { y1: top, y2: bottom, class: "cross", visibility: "hidden" });
+  el.append(cross);
+  el.addEventListener("pointermove", (e) => {
+    const box = el.getBoundingClientRect();
+    const at = (((e.clientX - box.left) * width) / Math.max(1, box.width) - left) / (right - left);
+    const i = nearestIndex(model.records, model.from + at * (model.to - model.from));
+    if (i < 0) return;
+    const cx = x(model.records[i].t);
+    cross.setAttribute("x1", cx); cross.setAttribute("x2", cx); cross.setAttribute("visibility", "visible");
+    show(i);
+  });
+  el.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); show(null); });
+}
+
 /** The tab. ctx: { t, theme, lane (history.lane), lqiMax, noTable(device), deviceOf, labelOf, now, firstRecord, ids (route nodes), context,
- *  fromRow, clickedText, windowKey, onWindow(key), state ({ table }), zone }. */
+ *  fromRow, clickedText, windowKey, onWindow(key), state ({ table }), zone, width }. */
 function renderLane(container, ctx) {
   const { t, lane, context } = ctx;
   const model = laneModel({ lane, now: ctx.now, firstRecord: ctx.firstRecord });
   const [x, y] = [lane.a, lane.b]; // X hears Y orange, Y hears X blue
-  const colors = directionColors(ctx.theme);
-  container.replaceChildren();
   const windows = ctx.fromRow ? [h("span", { class: "seg on static", text: t("history.lane_range_last") })]
     : LANE_WINDOWS.map(([key]) => h("button", { type: "button", class: `seg${ctx.windowKey === key ? " on" : ""}`, "aria-pressed": String(ctx.windowKey === key),
       text: t(`history.lane_range_${key}`), on: { click: () => ctx.onWindow(key) } }));
   const title = h("h3", { class: "hist-lane-title", text: t("history.lane_title", { x: ctx.labelOf(x), y: ctx.labelOf(y) }) });
   const nodes = context && context.ids.length ? context.ids : [x, y];
   const strip = laneStrip({ ids: nodes, pair: [x, y], deviceOf: ctx.deviceOf, theme: ctx.theme, t });
-  const from = context ? h("p", { class: "small muted hist-lane-from", text: t("history.lane_from", {
+  const from = h("p", { class: "small muted hist-lane-from", text: context ? t("history.lane_from", {
     way: t(context.direction === "there" ? "history.way_there" : "history.way_back"), time: timeText(context.t, t.formatLocale, ctx.zone),
-    n: context.hopIndex + 1, count: context.hopCount }) }) : h("p", { class: "small muted hist-lane-from", text: t("history.lane_from_row") });
-  const readout = h("div", { class: "small hist-readout", "aria-live": "off" });
-  const width = Math.max(300, ctx.width || 600);
-  const max = ctx.lqiMax;
-  const find = (pts, tt) => { const p = pts.find((q) => q[0] === tt); return p && p[1] !== null ? String(p[1]) : t("history.lane_none"); };
-  const hover = (tt) => {
-    readout.textContent = tt === null ? "" : t("history.lane_hover", { time: timeText(tt, t.formatLocale, ctx.zone), x: ctx.labelOf(x), y: ctx.labelOf(y),
-      a: find(model.orange, tt), b: find(model.blue, tt) });
-  };
-  // A direction without a single value in the window says why, never a silent empty series: an end device keeps no
-  // neighbour table, a border router's cannot be read, so what they hear is not in any record.
-  const note = (receiver, sender, pts) => {
-    if (pts.some((p) => p[1] !== null)) return null;
-    const why = ctx.noTable(ctx.deviceOf(receiver));
-    return h("span", { class: "muted", text: t(why ? `history.lane_no_values_${why}` : "history.lane_no_values",
-      { name: ctx.labelOf(receiver), other: ctx.labelOf(sender) }) });
-  };
-  const entry = (color, receiver, sender, pts) => h("span", { class: "hist-key" }, h("i", { class: "key", style: { background: color } }),
-    t("history.lane_hears", { x: ctx.labelOf(sender), y: ctx.labelOf(receiver) }), note(receiver, sender, pts) ? [": ", note(receiver, sender, pts)] : null);
-  const legend = h("div", { class: "hist-legend small" }, entry(colors.there, y, x, model.blue), entry(colors.back, x, y, model.orange));
-  const opts = { t, theme: ctx.theme, width, max, now: ctx.now, clickedText: ctx.clickedText, onHover: hover };
-  const charts = h("div", { class: "hist-charts" }, chart(model, { ...opts, kind: "lqi" }), model.hasRssi ? chart(model, { ...opts, kind: "rssi" }) : null);
-  const table = h("table", { class: "hist-table" }, h("thead", {}, h("tr", {}, h("th", { text: t("history.lane_col_time") }),
-    h("th", { text: t("history.lane_hears", { x: ctx.labelOf(y), y: ctx.labelOf(x) }) }), h("th", { text: t("history.lane_hears", { x: ctx.labelOf(x), y: ctx.labelOf(y) }) }))),
-  h("tbody", {}, model.orange.map((p, i) => h("tr", {}, h("td", { text: timeText(p[0], t.formatLocale, ctx.zone) }),
-    h("td", { text: p[1] === null ? "–" : String(p[1]) }), h("td", { text: model.blue[i][1] === null ? "–" : String(model.blue[i][1]) })))));
+    n: context.hopIndex + 1, count: context.hopCount }) : t("history.lane_from_row") });
   const asTable = ctx.state.table;
   const toggle = h("button", { type: "button", class: "link", text: t(asTable ? "history.lane_chart" : "history.lane_table"),
     on: { click: () => { ctx.state.table = !ctx.state.table; renderLane(container, ctx); } } });
-  container.append(h("div", { class: "hist-lane-head" }, h("div", { class: "hist-seg", role: "group" }, windows)), title, strip, from,
-    asTable ? h("div", { class: "scroll" }, table) : charts, asTable ? null : readout, asTable ? null : legend, toggle);
+  container.replaceChildren(h("div", { class: "hist-lane-head" }, h("div", { class: "hist-seg", role: "group" }, windows)), title, strip, from,
+    ...(asTable ? [table(ctx, model)] : charts(ctx, model)), toggle);
 }
 
 // SPDX-License-Identifier: MIT
@@ -14846,6 +14950,11 @@ dialog.history-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .hist-chart .clicked { stroke: var(--mte-fg); stroke-dasharray: 4 3; }
 .hist-chart .now { stroke: var(--mte-muted); }
 .hist-chart .cross { stroke: var(--mte-fg); opacity: 0.45; }
+.hist-chart .line { fill: none; stroke-width: 1.6; }
+.hist-chart .line.last { stroke-width: 1.2; stroke-dasharray: 1.5 4; stroke-linecap: round; }
+.hist-chart .line.same { stroke-dasharray: 7 7; }
+.hist-chart .line.last.same { stroke-dasharray: 1.5 9.5; }
+.hist-chart .pt.last { fill: var(--mte-card); stroke-width: 1.6; }
 .hist-readout { min-height: 18px; margin: 2px 0; }
 .hist-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 8px; }
 .hist-legend .key { display: inline-block; width: 18px; height: 3px; margin-right: 6px; vertical-align: middle; }
@@ -14867,11 +14976,14 @@ dialog.history-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .hist-record { margin-left: 44px; }
 .hist-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .hist-table th, .hist-table td { padding: 4px 8px; text-align: left; border-bottom: 1px solid var(--mte-divider); }
+.hist-table td:first-child { white-space: nowrap; }
+.hist-table .first, .hist-table th[scope="colgroup"] { border-left: 1px solid var(--mte-divider); }
 @media (max-width: 560px) {
   /* A dialog sits in the top layer, outside the padded container: keep it clear of the system bars (#4). */
   dialog.history-dialog { width: 100vw; height: 100dvh; max-width: none; border-radius: 0; box-sizing: border-box;
     padding-top: var(--safe-area-inset-top, 0px); padding-bottom: var(--safe-area-inset-bottom, 0px); }
   .hist-body { padding: 0 12px 14px; }
+  .hist-table th, .hist-table td { padding: 4px; }
 }
 `;
 
