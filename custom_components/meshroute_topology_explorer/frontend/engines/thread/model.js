@@ -6,21 +6,11 @@
 // address, no router-table counts, no capacity, relay load or rating); what the snapshot does not name is null.
 // Pure, no DOM. npm test
 import { THREAD_CAPABILITIES, THREAD_SOURCE, fromMatter } from "./from-matter.js";
-import { buildRouting } from "./routes.js";
+import { heard, offline } from "./reception.js";
+import { buildRouting, readTables } from "./routes.js";
 import { advertisedPartitions, partitionId } from "./advertised.js";
 
 const ROUTER_ROLES = new Set(["router", "border router"]);
-
-/** Why direction "hearer hears sender" has no reading (spec 4.3 wording where it fits). "–" glyph: the hearer's table
- *  was read and does not list the sender; "?": there is no table to ask (unknown-reason.js). */
-function unknownReason(hearer, r) {
-  if (r && r.strength === "none") return { code: "no_link" };
-  if (r) return { code: "lqi0" };
-  if (!hearer.tableRead) {
-    return { code: hearer.kind === "hub" || hearer.role === "border router" || hearer.matter === false ? "not_matter" : "table_missing" };
-  }
-  return { code: "not_listed" };
-}
 
 /** Build a Network from the answer of `matter/network_topology` and, optionally, Home Assistant's device and area
  *  registries (names, areas) and entities and states (the kind, kinds.js), and the Thread tables of the Matter cache
@@ -69,7 +59,8 @@ export function buildThreadNetwork(topology, { deviceRegistry, areaRegistry, ent
   for (const d of devices) if (d.parent) byId.get(d.parent).children.push(d.id);
   for (const d of devices) d.children.sort();
 
-  const pairs = threadPairs(devices, readings, links);
+  const read = readTables({ devices, readings }, tables);
+  const pairs = threadPairs(read, links);
   const network = {
     engine: "thread",
     source: THREAD_SOURCE,
@@ -85,10 +76,12 @@ export function buildThreadNetwork(topology, { deviceRegistry, areaRegistry, ent
     routing: null,
     routingProblem: tablesProblem,
   };
-  network.routing = buildRouting(network, tables);
+  if (Array.isArray(tables?.nodes)) {
+    network.routing = buildRouting(network, read);
+    network.capabilities = { ...capabilities, routes: true };
+  }
   partitionsRead(devices, tables);
   network.advertisedPartitions = advertisedPartitions(devices, haThread?.agents, pan);
-  if (network.routing) network.capabilities = { ...capabilities, routes: true };
   return network;
 }
 
@@ -112,33 +105,28 @@ function partitionsRead(devices, tables) {
   }
 }
 
-/** Evidence per direction for every linked pair (spec 4.3), the shape of the Zigbee engine's pairs: { a, b, ab, ba }, ab = "a
- *  hears b". measured: a reading; implied: a parent link without a reading at that end; else unknown with a reason. */
-export function threadPairs(devices, readings, links) {
-  const byId = new Map(devices.map((d) => [d.id, d]));
-  const at = new Map(readings.map((r) => [`${r.reporter}|${r.subject}`, r]));
-  const parentLink = (x, y) => byId.get(x).parent === y || byId.get(y).parent === x;
+/** Evidence per direction for every linked pair (spec 4.3), the shape of the Zigbee engine's pairs: { a, b, ab, ba },
+ *  ab = "a hears b" as reception.js heard answers it. measured: a value; implied: no value, but the parent link of two
+ *  available devices; else unknown. `reason` says why the signal strength is missing, in every state. */
+export function threadPairs(tables, links) {
+  const parentLink = (x, y) => tables.devices.get(x).parent === y || tables.devices.get(y).parent === x;
   const direction = (hearer, sender) => {
-    const r = at.get(`${hearer}|${sender}`);
-    if (r && r.measured) {
-      return { state: "measured", lqi: r.lqi, rssi: r.rssi, scale: "thread-lqi", rating: null, source: "table", reason: null };
-    }
-    if (parentLink(hearer, sender) && byId.get(hearer).available && byId.get(sender).available) {
-      return { state: "implied", lqi: null, rssi: null, scale: "thread-lqi", rating: null, source: "parent", reason: null };
-    }
-    return { state: "unknown", lqi: r ? r.lqi : null, rssi: r ? r.rssi : null, scale: "thread-lqi", rating: null,
-      source: null, reason: unknownReason(byId.get(hearer), r) };
+    const value = { ...heard(tables, sender, hearer), scale: "thread-lqi", rating: null };
+    if (value.source) return { ...value, state: "measured" };
+    const implied = parentLink(hearer, sender) && !offline(tables, hearer) && !offline(tables, sender);
+    return implied ? { ...value, state: "implied", source: "parent" } : { ...value, state: "unknown" };
   };
   return links.map((l) => (l.a < l.b ? l : { ...l, a: l.b, b: l.a }))
     .sort((x, y) => (x.a < y.a ? -1 : x.a > y.a ? 1 : x.b < y.b ? -1 : 1))
     .map(({ a, b }) => ({ a, b, ab: direction(a, b), ba: direction(b, a) }));
 }
 
-/** Status line numbers (spec 6) of a Thread network: links (pairs), links measured in both directions, border routers
+/** Status line numbers (spec 6) of a Thread network: links (pairs), links with both directions from the receivers' own
+ *  tables (the link quality a border router told the sender does not count: no table of its own was read), border routers
  *  in the snapshot, and border routers known (those plus the ones only Home Assistant's Thread integration lists,
  *  #20). No "router tables x/y" and no completeness: every Matter node's table comes with the snapshot. */
 export function threadStatus(devices, pairs) {
-  const both = pairs.filter((p) => p.ab.state === "measured" && p.ba.state === "measured").length;
+  const both = pairs.filter((p) => p.ab.source === "neighbours" && p.ba.source === "neighbours").length;
   const borderRouters = devices.filter((d) => d.role === "border router");
   return {
     links: pairs.length,

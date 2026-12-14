@@ -2,8 +2,9 @@
 // Details of a device in a Thread network (spec 3.2, 9.2): Thread data has no signature and no clusters, so instead
 // of the three sub-tabs one stack of cards: the head (name, type · role · vendor model, the state), the route to the
 // default border router (hop list there and back, path cost, weakest hop, source and age of the tables; routes.js),
-// the neighbours with the reception in both directions (RSSI in dBm and link quality 0-3, each measured by its
-// receiver), parent or children, the findings, and the Thread facts (role, extended address, RLOC16, Matter node id,
+// the neighbours with the reception in both directions (average, last packet and link quality 0-3, each measured by its
+// receiver; lanes.js valueText, the same everywhere), why a signal strength is missing (#37), parent or children, the
+// findings, and the Thread facts (role, extended address, RLOC16, Matter node id,
 // the partition id and leader router ID as last read; a border router's advertised partition, #21). What the tables
 // panel beside the Details shows (#25: neighbours and route as tables, the explanations under "About these values")
 // is offered from here to the panel's shell (ui/slideout.js); where none can be offered the cards keep every
@@ -13,19 +14,11 @@ import { h, icon } from "../../ui/dom.js";
 import { findingText } from "./findings.js";
 import { roleText } from "../../ui/format.js";
 import { historyButton } from "../../ui/history-links.js";
-import { unknownGlyph } from "../unknown-reason.js";
-import { markedWeak } from "./routes.js";
+import { markedWeak, parentOf } from "./routes.js";
+import { farApart, toldLqi } from "./reception.js";
+import { dBmText, valueNote, valueText } from "./lanes.js";
 import { ageParts } from "../../ui/status.js";
 import { sharingPartition } from "./advertised.js";
-
-/** A direction's reception as text: "−75 dBm · LQI 3", what is known of it, or the unknown glyph. */
-export function threadReception(dir) {
-  if (!dir || dir.state !== "measured") return unknownGlyph(dir && dir.reason);
-  const parts = [];
-  if (typeof dir.rssi === "number") parts.push(`${String(dir.rssi).replace("-", "−")} dBm`);
-  if (typeof dir.lqi === "number") parts.push(`LQI ${dir.lqi}`);
-  return parts.join(" · ") || "?";
-}
 
 /** One row per neighbour of device `id`: { id, hears (id hears it), heardBy (it hears id), parent, child }, the
  *  parent first, then by label in natural order. */
@@ -51,9 +44,9 @@ export const OLD_TABLE_MS = 4 * 3600 * 1000;
 export const mayBeOld = (times, now) => !times || times.lo === null || now - times.lo > OLD_TABLE_MS;
 
 /** The rows of a route's hop list (spec 3.2 "Routes"): one per hop there, with the reverse hop back beside it; a hop
- *  back that does not reverse one there gets a row of its own (back only). Per cell { lqi, rssi, holder and table
- *  (whose table it comes from: the receiver's neighbour table, else the sender's route table, its LQI out), source,
- *  times (that table's read interval), old (it may be older than OLD_TABLE_MS: mayBeOld), derived }; the cost as the
+ *  back that does not reverse one there gets a row of its own (back only). Per cell the hop (its values, source and
+ *  reason: reception.js heard; from, to, derived) with holder and table (whose table it comes from: the receiver's
+ *  neighbour table, else the sender's route table, its LQI out), times (that table's read interval), old (it may be older than OLD_TABLE_MS: mayBeOld); the cost as the
  *  sender counts it; weakThere / weakBack mark the weakest hop of a direction below LQI 3 (routes.js markedWeak).
  *  Pure. */
 export function routeRows(tables, r, now) {
@@ -63,8 +56,7 @@ export function routeRows(tables, r, now) {
     const table = x.source === "neighbours" ? "neighbours" : x.source === "lqi out" ? "routes" : null;
     const h = holder ? tables.holders.get(holder) : null;
     const times = h ? h.times[table] : null;
-    return { lqi: x.lqi, rssi: x.rssi, holder, table, source: x.source, derived: x.derived, times,
-      old: holder !== null && mayBeOld(times, now) };
+    return { ...x, holder, table, times, old: holder !== null && mayBeOld(times, now) };
   };
   const back = r.back ? [...r.back.hops] : [];
   const rows = r.there.hops.map((x, k) => {
@@ -155,12 +147,7 @@ export function renderThreadDetails(container, ctx) {
   const offer = tablesOffer(ctx, d, name, route, rows);
   const openers = offer ? offer.openers : {};
   const head = h("div", { class: "details-head" }, h("div", { class: "details-title" }, h("h2", { class: "device-name", text: d.label }),
-    h("div", { class: "title-buttons" }, historyButton(ctx, d.id), openers.tables)), h("p", { class: "muted", text: line }));
-  if (!d.available) head.append(h("p", { class: "warn-text", text: t("details.thread_stale") }));
-  if (!d.availabilityKnown) head.append(h("p", { class: "muted small", text: t("details.thread_availability_unknown") }));
-  // #20: a border router only Home Assistant's Thread integration lists, and the preferred one.
-  if (d.inTopology === false) head.append(h("p", { class: "muted small", text: t("details.thread_br_unheard") }));
-  if (d.preferred) head.append(h("p", { class: "muted small", text: t("details.thread_br_preferred") }));
+    h("div", { class: "title-buttons" }, historyButton(ctx, d.id), openers.tables)), h("p", { class: "muted", text: line }), ...headNotes(network, d, name, t));
   container.append(head);
   // #25: neighbours above the route, as in the tables panel beside the drawer.
   container.append(neighboursCard(ctx, name, rows, openers.neighbours));
@@ -189,6 +176,42 @@ export function renderThreadDetails(container, ctx) {
   if (offer) ctx.slideout.offer(offer);
 }
 
+/** The day or days a table was read, in the browser's time zone: "Dec 8", "Dec 7 – 8", "Dec 8 or earlier" where the
+ *  lower bound is unknown. times: { lo, hi } in ms, or null. */
+function dayText(times, t) {
+  if (!times) return t("details.thread_day_unknown");
+  const day = new Intl.DateTimeFormat(t.formatLocale, { month: "short", day: "numeric" });
+  return times.lo === null ? t("details.thread_day_before", { date: day.format(times.hi) }) : day.formatRange(times.lo, times.hi);
+}
+
+/** What an unavailable sleeping device says (#37): that sleep alone is no reason, and what its own tables last said of
+ *  its parent, the last packet (else the average) it heard and the link quality it was told, with the day of that
+ *  read. Values only, no diagnosis; without a table or a value only the first sentence. */
+function sleeperText(network, d, name, t) {
+  const tables = network.routing ? network.routing.tables : null;
+  const holder = tables && tables.holders.get(d.id);
+  const parent = holder && parentOf(tables, network, d.id);
+  const entry = parent && holder.neighbours && holder.neighbours.get(parent.id);
+  const told = parent ? toldLqi(tables, d.id, parent.id) : null;
+  const values = [entry && (entry.last !== null ? t("details.thread_last_packet", { value: dBmText(entry.last) })
+    : entry.rssi !== null && t("details.thread_last_average", { value: dBmText(entry.rssi) })),
+  told !== null && t("details.thread_last_lqi", { lqi: told, name: name(parent.id) })].filter(Boolean);
+  if (!values.length) return t("details.thread_sleep");
+  const date = dayText(holder.times.neighbours || holder.times.routes, t);
+  return `${t("details.thread_sleep")} ${t("details.thread_last_read", { date, values: values.join("; ") })}`;
+}
+
+/** The lines under a device's head: unavailable (a sleeping device with its last values, #37), availability not reported,
+ *  a border router only Home Assistant's Thread integration lists and the preferred one (#20). */
+function headNotes(network, d, name, t) {
+  const line = (cls, text) => h("p", { class: cls, text });
+  return [!d.available && line("warn-text", t("details.thread_stale")),
+    !d.available && d.sleepy && line("small", sleeperText(network, d, name, t)),
+    !d.availabilityKnown && line("muted small", t("details.thread_availability_unknown")),
+    d.inTopology === false && line("muted small", t("details.thread_br_unheard")),
+    d.preferred && line("muted small", t("details.thread_br_preferred"))].filter(Boolean);
+}
+
 /** The neighbours card: both directions per neighbour, the parent first (threadNeighbourRows); a name selects that
  *  device. `info`: the "i" of the tables panel (#25), which then holds the note on where the values come from. */
 function neighboursCard(ctx, name, rows, info) {
@@ -196,8 +219,8 @@ function neighboursCard(ctx, name, rows, info) {
   const link = (id) => h("button", { type: "button", class: "link", text: name(id), on: { click: () => ctx.onSelect(id) } });
   const list = rows.length ? h("ul", { class: "plain" }, rows.map((r) => h("li", {},
     h("div", {}, link(r.id), neighbourMark(r, t)),
-    h("div", { class: "muted small", text: t("details.thread_hears", { name: name(r.id), value: threadReception(r.hears) }) }),
-    h("div", { class: "muted small", text: t("details.thread_heard_by", { name: name(r.id), value: threadReception(r.heardBy) }) }))))
+    h("div", { class: "muted small", text: t("details.thread_hears", { name: name(r.id), value: valueText(r.hears) }) }),
+    h("div", { class: "muted small", text: t("details.thread_heard_by", { name: name(r.id), value: valueText(r.heardBy) }) }))))
     : h("p", { class: "muted", text: t("details.thread_none") });
   return card(cardTitle(t("details.thread_title"), info), info ? null : h("p", { class: "muted small", text: t("details.thread_note") }),
     list);
@@ -262,6 +285,7 @@ function routeCard(ctx, d, name, route, info) {
     ...routeLines(r, name, t).map((text) => h("p", { class: "muted small", text })),
     here && hops ? h("p", { class: "muted small", text: t("details.route_hint") }) : null,
     hops,
+    ...routeNotes(rows, name, t).map((text) => h("p", { class: "muted small", text })),
     weakest ? h("p", { class: "muted small", text: weakest }) : null,
     here && route.derived ? h("p", { class: "muted small", text: t("details.route_derived_note", { name: name(route.derived.to) }) }) : null,
     here ? sourceLine(route, name, t) : null,
@@ -269,25 +293,34 @@ function routeCard(ctx, d, name, route, info) {
     network.advertisedPartitions ? h("p", { class: "muted small", text: t("route.partitions_note") }) : null); // #21
 }
 
+/** The route card's notes on its values (#37), each once: why a direction has no signal strength, and that average and
+ *  last packet of a hop are far apart. */
+function routeNotes(rows, name, t) {
+  const cells = rows.flatMap((row) => [row.there, row.back]).filter(Boolean);
+  const missing = cells.filter(valueNote).map((c) => t(valueNote(c), { hearer: name(c.to), sender: name(c.from) }));
+  return [...new Set(missing), ...(cells.some(farApart) ? [t("details.route_far_apart")] : [])];
+}
+
 /** The route card's line about the weakest hop of each direction ("Weakest there …; back …"), or null without one. */
 function weakestText(r, name, t) {
   const pick = (way, k) => (k === null || k === undefined ? null : way.hops[k]);
   const wt = pick(r.there, r.there.weakest);
   const wb = r.back ? pick(r.back, r.back.weakest) : null;
-  const hopName = (x) => (x ? `${name(x.from)} → ${name(x.to)} (${hopValue(x)})` : "?");
+  const hopName = (x) => (x ? `${name(x.from)} → ${name(x.to)} (${valueText(x)})` : "?");
   return wt || wb ? t("details.route_weakest", { there: hopName(wt), back: hopName(wb) }) : null;
 }
 
 /** The width the tables panel's widest table, the five-column hop table, needs without scrolling sideways: its
- *  min-content width at 13 px (names and sources wrap, values do not), 424 px in headless Chromium on the dev page's
- *  routes sample with and without long names (2026-11-15). The shell adds its padding and scrollbar gutter. */
+ *  min-content width at 13 px, 424 px in headless Chromium on the dev page's routes sample with and without long names
+ *  (2026-11-15). Names and sources wrap, values only between their parts (three since #36, narrower than the two
+ *  measured together then). The shell adds its padding and scrollbar gutter. */
 const TABLES_MIN_WIDTH = 424;
 
 /** What the tables panel shows for device `d` (#25, owner 2026-11-15), as an offer to its shell (ui/slideout.js), or
  *  null where none can be offered: no shell, or neither neighbours nor a route with hops; the cards then keep every
  *  explanation. Sections: "Neighbours" (a table) and "Route to …" (summary or where it stops, the source line, the
- *  hop table, the weakest hops). "About these values" holds the explanations that apply, in this order: the
- *  neighbours' note, what a hop's values are, the derived hop's note, the amber note, what a partition is. Openers:
+ *  hop table, the weakest hops). "About these values" holds the overview of when a value can be missing
+ *  (aboutValues) and the explanations that apply, in this order: the neighbours' note, what a hop's values are, the derived hop's note, the amber note, what a partition is. Openers:
  *  the "Tables" button and an "i" for each card whose explanation moved there. */
 function tablesOffer(ctx, d, name, route, rows) {
   const { t, slideout } = ctx;
@@ -306,7 +339,7 @@ function tablesOffer(ctx, d, name, route, rows) {
     hops.length && route.old && t("details.route_old"), d.advertised && t("details.thread_partition_explained")];
   const lines = hops.length ? [routeSummary(route.r, t), stopLine(route.r, name, t), weakestText(route.r, name, t)] : [];
   const note = (text) => (text ? h("p", { class: "muted small", text }) : null);
-  return { key, title: d.label, closeLabel: t("drawer.close"), infoLabel: about, info: texts.filter(Boolean),
+  return { key, title: d.label, closeLabel: t("drawer.close"), infoLabel: about, info: [...aboutValues(t), ...texts.filter(Boolean)],
     minWidth: TABLES_MIN_WIDTH,
     openers: { tables: h("button", { type: "button", id: "mte-tables-open", class: "button tables-button", "aria-expanded": "false",
       on: { click: () => slideout.toggle(key) } }, t("details.tables_button"), icon("expand", 16)),
@@ -327,6 +360,19 @@ const tableBox = (labelledBy, cls, head, body) => h("div", { class: "scroll", ta
   "aria-labelledby": labelledBy }, h("table", { class: cls },
   h("thead", {}, h("tr", {}, ...head.map((text) => h("th", { scope: "col", text })))), h("tbody", {}, ...body)));
 
+/** The overview in "About these values" (#37, board M43): by the type of the receiver whether dBm and LQI are there and
+ *  why, when both are missing, and what average, last packet and LQI are. Texts and one table. */
+function aboutValues(t) {
+  const title = (key, id) => h("h3", { id, class: "card-title", text: t(`about.${key}`) });
+  const rows = [["border_router", "never", "usually"], ["router", "yes", "yes"], ["awake", "yes", "yes"],
+    ["sleepy", "parent_only", "parent_only"]];
+  return [title("missing_title", "mte-tables-about"), t("about.missing_intro"),
+    tableBox("mte-tables-about", "slideout-table", ["receiver", "dbm", "lqi", "background"].map((key) => t(`about.head_${key}`)),
+      rows.map(([type, dbm, lqi]) => h("tr", {}, h("th", { scope: "row", text: t(`about.${type}`) }),
+        h("td", { text: t(`about.${dbm}`) }), h("td", { text: t(`about.${lqi}`) }), h("td", { text: t(`about.${type}_background`) })))),
+    t("about.missing_both"), title("values_title"), t("about.values")];
+}
+
 /** The neighbours as a table (#25): the same rows, order and marks as the Details list (threadNeighbourRows); per
  *  neighbour its name (row header) with parent or end device, what this device hears of it and what it hears of
  *  this device. Null without neighbours. */
@@ -335,8 +381,7 @@ function neighbourTable(rows, name, t, labelledBy) {
   return tableBox(labelledBy, "slideout-table", [t("details.tables_head_neighbour"), t("details.tables_head_hears"),
     t("details.tables_head_heard")], rows.map((r) => h("tr", {},
     h("th", { scope: "row" }, name(r.id), h("span", { class: "muted", text: neighbourMark(r, t) })),
-    h("td", {}, h("span", { class: "nowrap", text: threadReception(r.hears) })),
-    h("td", {}, h("span", { class: "nowrap", text: threadReception(r.heardBy) })))));
+    h("td", { text: valueText(r.hears) }), h("td", { text: valueText(r.heardBy) }))));
 }
 
 /** The five-column hop table (#25, as before #22; routeRows): number, hop (row header), there and back with the
@@ -345,7 +390,7 @@ function neighbourTable(rows, name, t, labelledBy) {
 function routeTable(rows, name, t, labelledBy) {
   if (!rows.length) return null;
   const td = (c, weak, derived) => h("td", { class: [weak ? "weak" : "", c && c.old ? "warn-text" : ""].filter(Boolean).join(" ") },
-    h("span", { class: "nowrap", text: hopValue(c) }),
+    h("span", { text: valueText(c) }),
     derived ? h("span", { class: "tag", text: ` ${t("details.route_derived")}` }) : null,
     c && c.holder ? h("div", { class: "muted small source", text: sourceText(c, name, t) }) : null);
   return tableBox(labelledBy, "slideout-table hop-table", ["#", t("details.route_head_hop"), t("details.route_head_there"),
@@ -370,13 +415,6 @@ function routeSummary(r, t) {
     : t(hopCount === 1 ? "details.route_summary_one" : "details.route_summary", { hops: hopCount, cost: r.there.cost });
 }
 
-/** What a hop's receiver hears as one value text: "−75 dBm · LQI 3", "– dBm" without RSSI, "?" without either. */
-function hopValue(c) {
-  if (!c || (c.lqi === null && c.rssi === null)) return "?";
-  const rssi = typeof c.rssi === "number" ? `${String(c.rssi).replace("-", "−")} dBm` : "– dBm";
-  return `${rssi} · LQI ${c.lqi ?? "?"}`;
-}
-
 /** The route card's hop list (#22, routeRows): one block per hop, the number and "A → B" with the cost in the
  *  first line, then a line for each direction that exists: its label, what the receiver hears (amber when old, derived tagged) and the
  *  table it comes from; the weakest hop of a direction marked at the left edge of that line. Null without rows. */
@@ -386,7 +424,7 @@ export function routeList(rows, name, t) {
   const line = (label, c, weak, derived) => (c ? h("div", { class: weak ? "hop-line weak" : "hop-line" },
     h("span", { class: "muted", text: t(label) }), " ",
     h("div", { class: c.old ? "warn-text" : "" },
-      h("span", { class: "nowrap", text: hopValue(c) }),
+      h("span", { text: valueText(c) }),
       derived ? h("span", { class: "tag", text: ` ${t("details.route_derived")}` }) : null,
       c.holder ? h("span", { class: "muted small", text: ` ${sourceText(c, name, t)}` }) : null)) : null);
   const cost = (row) => h("span", { class: "hop-cost" },

@@ -26,7 +26,7 @@ export class HistoryHost {
     this.closeCard();
     const d = this.deps;
     const names = (id) => (d.network().devices.find((x) => x.id === id) || {}).label || id;
-    this.card = openPairCard({ host, t: d.t(), x: at.x, y: at.y, a, b, links, names, engine: d.network().engine, loader: this.loader,
+    this.card = openPairCard({ host, t: d.t(), x: at.x, y: at.y, a, b, links, names, loader: this.loader,
       onOpen: (tab) => { this.closeCard(); this.open(a, b, tab === "lane" ? { lane: { x: a, y: b } } : { tab }); },
       onClose: () => { this.card = null; } });
   }

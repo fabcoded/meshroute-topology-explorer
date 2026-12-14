@@ -40,9 +40,10 @@ const ROLE_MAP = {
   end_device: { role: "end device", sleepy: false },
   sleepy_end_device: { role: "end device", sleepy: true },
 };
-/** OpenThread reports 127 for "no RSSI"; anything outside a radio's range is no value either. */
+/** A valid RSSI, dBm. OpenThread reports 127 for "no RSSI" and counts a packet without a measured strength as 0, so 0
+ *  and positive numbers are no value either (#36). */
 const RSSI_MIN = -128;
-const RSSI_MAX = 10;
+const RSSI_MAX = -1;
 
 const text = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
 const int = (v) => (typeof v === "number" && Number.isInteger(v) ? v : null);
@@ -52,10 +53,9 @@ export function threadLqi(value) {
   return Number.isInteger(value) && value >= 0 && value <= 3 ? value : null;
 }
 
-/** RSSI in dBm, or null for no value (127, out of range, not a number). */
+/** RSSI in dBm, or null for no value (out of range, not a number). */
 export function threadRssi(value) {
-  return typeof value === "number" && Number.isFinite(value) && value >= RSSI_MIN && value <= RSSI_MAX && value !== 127
-    ? value : null;
+  return typeof value === "number" && value >= RSSI_MIN && value <= RSSI_MAX ? value : null;
 }
 
 /** EUI-64 extended address "0011223344556677" (any case, with or without colons) -> "00:11:...:77", or null. */

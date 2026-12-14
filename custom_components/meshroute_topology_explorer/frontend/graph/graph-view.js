@@ -649,8 +649,9 @@ export class GraphView extends EventTarget {
     return { a: ids[0], b: ids[1], x: p.x, y: p.y };
   }
 
-  /** What the two directions between devices a and b say now, for the pair card: [{ sender, hearer, text (the pill's
-   *  text), lqi, rssi, rankPct }], a hears b first; a direction the scene lacks is left out. */
+  /** What the two directions between devices a and b say now, for the pair card: [{ sender, hearer, text (all values of
+   *  the direction: engine.valueText), note (the text key of why one is missing, or null), rankPct }], a hears b
+   *  first; a direction the scene lacks is left out. */
   pairLinks(a, b) {
     const ia = this.scene.index.get(a);
     const ib = this.scene.index.get(b);
@@ -658,8 +659,7 @@ export class GraphView extends EventTarget {
     return [[b, a, ib, ia], [a, b, ia, ib]].map(([sender, hearer, s, h]) => {
       const lane = this.scene.laneByKey.get(`${s}>${h}`);
       const d = lane && lane.dir;
-      return lane ? { sender, hearer, text: this.scene.engine.laneValue(d, texts), lqi: d && typeof d.lqi === "number" ? d.lqi : null,
-        rssi: d && typeof d.rssi === "number" ? d.rssi : null,
+      return lane ? { sender, hearer, text: this.scene.engine.valueText(d, texts), note: this.scene.engine.valueNote(d),
         rankPct: d && d.state === "measured" && typeof d.rating === "number" ? Math.round(Math.max(0, Math.min(1, d.rating)) * 100) : null } : null;
     }).filter(Boolean);
   }

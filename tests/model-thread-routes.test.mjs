@@ -85,8 +85,8 @@ test("#11 the default border router is the one with the lowest complete path cos
 test("#11 the parent change of the two sleepy sensors: from their own tables, LinkEstablished only", () => {
   const cached = routeOf(net, "KF", "BRA");
   assert.deepEqual(ids(cached.there.hops), path("KF", "LU", "BRA"));
-  // The parent's side of a sleepy child: the last RSSI, as the average is not maintained (-13 next to -42).
-  assert.deepEqual([cached.there.hops[0].rssi, cached.there.hops[0].lqi], [-42, 3]);
+  // #36: the average stays the average and the last packet stands beside it, also at a sleepy child's parent.
+  assert.deepEqual([cached.there.hops[0].rssi, cached.there.hops[0].last, cached.there.hops[0].lqi], [-13, -42, 3]);
   assert.equal(cached.there.hops[0].cost, 2); // the child counts what it receives: LQI 2
   const fresh = build({ fresh: true });
   const moved = routeOf(fresh, "KF", "BRA");
@@ -160,11 +160,13 @@ test("#11 contradictory router IDs and loops stop the route", () => {
   assert.equal(looped.there.reason, "loop");
 });
 
-test("#11 weakest hop: lowest LQI, ties by the weaker RSSI; no link quality, no weakest", () => {
+test("#11 weakest hop: lowest LQI, ties by the weaker average; no link quality, no weakest", () => {
   assert.equal(weakestHop([{ lqi: 3, rssi: -60 }, { lqi: 2, rssi: -70 }, { lqi: 2, rssi: -80 }]), 2);
   assert.equal(weakestHop([{ lqi: 2, rssi: null }, { lqi: 2, rssi: -70 }]), 1);
   assert.equal(weakestHop([{ lqi: 2, rssi: -70 }, { lqi: 2, rssi: null }]), 0);
   assert.equal(weakestHop([{ lqi: null, rssi: -90 }]), null);
+  // #36: the last packet decides nothing, it is a single measurement.
+  assert.equal(weakestHop([{ lqi: 2, rssi: -70, last: -99 }, { lqi: 2, rssi: -71, last: -60 }]), 1);
 });
 
 test("#11 no Age field is read: changing every age changes no route", () => {

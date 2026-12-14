@@ -28,7 +28,7 @@ const threadNet = thread.build(topology, {});
 const TEXTS = { uncertain: "0 (uncertain)", parent: "Parent", route: "Route", rx: "RX:", pathUnknown: "?" };
 
 /** The interface of every engine. */
-const HOOKS = { key: "string", build: "function", laneValue: "function", unknownGlyph: "function", legend: "function",
+const HOOKS = { key: "string", build: "function", laneValue: "function", valueText: "function", valueNote: "function", unknownGlyph: "function", legend: "function",
   status: "function", findings: "object", connection: "function", details: "function", options: "function",
   settings: "object", scene: "object", springQuality: "function", addresses: "function", texts: "object", history: "object" };
 
@@ -61,7 +61,7 @@ test("finding kinds: Zigbee's order as the model lists them; Thread's three, in 
 test("settings: each engine sanitizes its own keys; the shell keeps the others verbatim", async () => {
   const { sanitizeSettings, DEFAULTS } = await import("../custom_components/meshroute_topology_explorer/frontend/ui/settings.js");
   assert.deepEqual(zigbee.settings.keys, ["paths", "heard", "returnRoutes", "sourceRoute"]);
-  assert.deepEqual(thread.settings.keys, ["unusedRoutes"]); // #11
+  assert.deepEqual(thread.settings.keys, ["unusedRoutes", "valueAvg", "valueLast", "valueLqi"]); // #11, #36
   for (const key of zigbee.settings.keys) assert.equal(key in DEFAULTS, false, `${key} is no shell key`);
   const stored = { paths: "bogus", heard: true, sourceRoute: "bogus", density: "spread", other: 1 };
   const z = sanitizeSettings(stored, zigbee.settings);
@@ -73,9 +73,13 @@ test("settings: each engine sanitizes its own keys; the shell keeps the others v
   assert.equal(t.unusedRoutes, false);
   assert.equal(sanitizeSettings({ ...stored, unusedRoutes: true }, thread.settings).unusedRoutes, true);
   assert.equal(sanitizeSettings({ ...stored, unusedRoutes: "yes" }, thread.settings).unusedRoutes, false);
-  const { unusedRoutes, ...shellOnly } = t;
-  assert.equal(unusedRoutes, false);
-  assert.deepEqual(sanitizeSettings(stored), shellOnly, "no engine: shell keys only, Thread's without its own key");
+  // #36: the lines of a label are on unless switched off; anything but false is on.
+  assert.deepEqual([t.valueAvg, t.valueLast, t.valueLqi], [true, true, true]);
+  const off = sanitizeSettings({ valueAvg: false, valueLast: 0, valueLqi: "no" }, thread.settings);
+  assert.deepEqual([off.valueAvg, off.valueLast, off.valueLqi], [false, true, true]);
+  const { unusedRoutes, valueAvg, valueLast, valueLqi, ...shellOnly } = t;
+  assert.deepEqual([unusedRoutes, valueAvg, valueLast, valueLqi], [false, true, true, true]);
+  assert.deepEqual(sanitizeSettings(stored), shellOnly, "no engine: shell keys only, Thread's without its own keys");
 });
 
 test("the builds stamp the engine and the source's capabilities (spec 4.6)", () => {
@@ -118,12 +122,12 @@ test("facades: lane values and glyphs are the engine's own lanes module's for ev
   }
 });
 
-test("facades: legend rows are the engine's own legendEntries, in every view; Thread's ignore the view", () => {
+test("facades: legend rows are the engine's own legendEntries, in every view", () => {
   const theme = resolveTheme({});
   for (const debug of [false, true]) for (const heard of [false, true]) for (const colored of [false, true]) {
     const view = { debug, heard, colored };
     assert.deepEqual(zigbee.legend(theme, view), zigbeeLanes.legendEntries(theme, view));
-    assert.deepEqual(thread.legend(theme, view), threadLanes.legendEntries(theme));
+    assert.deepEqual(thread.legend(theme, view), threadLanes.legendEntries(theme, view));
   }
 });
 
@@ -158,7 +162,7 @@ test("findings and connections speak each network's words", () => {
   assert.deepEqual(zigbee.connection(zigbeeNet, coordinator), { kind: "network" });
 });
 
-test("options: Zigbee offers its three groups as data, Thread one line and no control", () => {
+test("options: Zigbee offers its three groups as data, Thread without tables one line and the values on the map", () => {
   const settings = { paths: "table", heard: false, returnRoutes: true, sourceRoute: "assume" };
   const groups = zigbee.options(zigbeeNet, settings);
   assert.deepEqual(groups.map((g) => [g.id, g.after || null]), [["paths", null], ["display", null], ["sourceRoute", "click"]]);
@@ -175,7 +179,7 @@ test("options: Zigbee offers its three groups as data, Thread one line and no co
   }
   const t = translator("en");
   const threadGroups = thread.options(threadNet, settings);
-  assert.deepEqual(threadGroups.map((g) => [g.legend, g.controls.length]), [[null, 0]]);
+  assert.deepEqual(threadGroups.map((g) => [g.legend, g.controls.length]), [[null, 0], ["view.thread_values", 2]]);
   assert.notEqual(t(threadGroups[0].note), threadGroups[0].note, "the note has words");
 });
 

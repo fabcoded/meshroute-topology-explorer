@@ -24,6 +24,9 @@ export const zigbee = Object.freeze({
   build: (payload, options = {}) => buildNetwork(payload, options),
   /** The value under "RX:" of a direction: the raw LQI, "Parent" or "Route" where only they imply it, else a glyph. */
   laneValue,
+  /** The same value for the card of a label; a ZHA table never holds a signal strength, so no note says one is
+   *  missing (#37). */
+  valueText: laneValue, valueNote: () => null,
   /** "–" where the hearer's table was read and does not list the sender, "?" where there is no table to ask. */
   unknownGlyph,
   /** A reading's quality 0..1 for the layout's springs (LQI / 255), or null for no spring. */

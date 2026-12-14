@@ -39,11 +39,14 @@ const flat = (el) => el.textContent.replace(/\s+/g, " ").trim();
 
 const NOTE = "From the neighbour tables in the Matter server's snapshot; the tables can be many hours old.";
 const HINT = "Per hop: what the receiver hears.";
-const derivedNote = (name) => `Derived: which way the border router sends is mirrored from the way there; what ${name} hears is `
-  + "measured. The border router query (#12) reads the border router's own choice.";
+const derivedNote = (name) => `The first return hop is inferred from the way there; what ${name} hears is measured.`;
 const OLD = "Values that may be older than 4 hours in amber: the route may have changed since.";
 const OLD_SHORT = "Some values may be older than 4 hours.";
 const PARTITION = "A partition is a part of the Thread network whose routers reach each other.";
+
+/** The texts of "About these values" after the overview of #37 (its titles, texts and table, tests/thread-values.test.mjs). */
+const OVERVIEW = 6;
+const notes = (offer) => offer.info.slice(OVERVIEW);
 
 /** Render the Details of device `id` of network `n` with a shell (or without: shell false): { box (the drawer's
  *  content), shell, offer (what the shell was offered, or null) }. */
@@ -66,7 +69,7 @@ test("#25 an end device with a route: both tables, every explanation that applie
   assert.deepEqual(sectionTitles(offer), ["Neighbours", "Route to Border router B"]);
   // The neighbours' note first, then what a hop's values are, the derived hop back (Border router B -> Plug 3: what
   // Plug 3 hears), the amber note (the sensor's own table: lower bound unknown); no partition advertised.
-  assert.deepEqual(offer.info, [NOTE, HINT, derivedNote("Plug 3"), OLD]);
+  assert.deepEqual(notes(offer), [NOTE, HINT, derivedNote("Plug 3"), OLD]);
   assert.deepEqual(infoButtons(box), ["Neighbours (Thread)", "Route to Border router B"]);
   assert.equal(offer.title, "Motion sensor");
   assert.equal(offer.minWidth, 424, "the hop table's min-content width, measured (engines/thread/details.js)");
@@ -85,10 +88,10 @@ test("#25 the drawer's cards: head, neighbours, route, facts (the order of the t
 
 test("#25 a router: no amber note where every table is younger than 4 hours; a border router with neighbours only", () => {
   const p1 = render(net, idOf("P1")).offer;
-  assert.deepEqual(p1.info, [NOTE, HINT, derivedNote("Lamp 2")], "Plug 1 and Lamp 2 read 3 h ago: nothing amber");
+  assert.deepEqual(notes(p1), [NOTE, HINT, derivedNote("Lamp 2")], "Plug 1 and Lamp 2 read 3 h ago: nothing amber");
   const br = render(net, idOf("BRA"));
   assert.deepEqual(sectionTitles(br.offer), ["Neighbours"], "no route on a border router");
-  assert.deepEqual(br.offer.info, [NOTE]);
+  assert.deepEqual(notes(br.offer), [NOTE]);
   assert.deepEqual(infoButtons(br.box), ["Neighbours (Thread)"]);
   assert.equal(br.offer.openers.route, null);
 });
@@ -116,10 +119,10 @@ test("#25 the drawer's route card with a panel: values, tag, weakest line and st
   const { box, offer } = render(net, idOf("XS"));
   const route = cardText(box, "Route to Border router B");
   for (const text of ["3 hops · path cost 4", "there: Motion sensor → Plug 2 → Plug 3 → Border router B", "derived",
-    "Weakest there: Motion sensor → Plug 2 (−83 dBm · LQI 2); back: Plug 2 → Motion sensor (−80 dBm · LQI 2).", OLD_SHORT]) {
+    "Weakest there: Motion sensor → Plug 2 (avg −83 dBm · last −83 dBm · LQI 2); back: Plug 2 → Motion sensor (avg −80 dBm · last −80 dBm · LQI 2).", OLD_SHORT]) {
     assert.ok(route.includes(text), text);
   }
-  for (const text of [HINT, "Derived: which way", OLD, "Source:"]) assert.ok(!route.includes(text), text);
+  for (const text of [HINT, "The first return hop", OLD, "Source:"]) assert.ok(!route.includes(text), text);
   // The short note in the long one's place and colour: the card's last line, amber.
   const card = cards(box).find((c) => flat(c).startsWith("Route to"));
   const last = card.children.at(-1);
@@ -131,7 +134,7 @@ test("#25 the drawer's route card with a panel: values, tag, weakest line and st
   assert.equal(lines[0], "3 hops · path cost 4");
   assert.match(lines[1], /^Source: Matter server's copy · Plug 2 read .+ · Motion sensor read before .+ · Plug 3 \(neighbour table\) read /);
   assert.equal(section.find((el) => el.tag === "span" && el.title).length, 4);
-  assert.equal(lines.at(-1), "Weakest there: Motion sensor → Plug 2 (−83 dBm · LQI 2); back: Plug 2 → Motion sensor (−80 dBm · LQI 2).");
+  assert.equal(lines.at(-1).replace(/\s/g, " "), "Weakest there: Motion sensor → Plug 2 (avg −83 dBm · last −83 dBm · LQI 2); back: Plug 2 → Motion sensor (avg −80 dBm · last −80 dBm · LQI 2).");
 });
 
 test("#25 the tables' cells: neighbours as in the list, five hop columns with marks, sources and the child's cost", () => {
@@ -143,17 +146,17 @@ test("#25 the tables' cells: neighbours as in the list, five hop columns with ma
   assert.deepEqual(head(neighbours), [["neighbour", "col"], ["this device hears", "col"], ["neighbour hears", "col"]]);
   // The sensor's only neighbour is its parent Plug 2: it hears Plug 2 at -80/2, Plug 2 hears it at -83/2.
   const nrows = neighbours.find((el) => el.tag === "tbody")[0].children;
-  assert.deepEqual(nrows.map(cells), [[["th", "Plug 2 · Parent"], ["td", "−80 dBm · LQI 2"], ["td", "−83 dBm · LQI 2"]]]);
+  assert.deepEqual(nrows.map(cells), [[["th", "Plug 2 · Parent"], ["td", "avg −80 dBm · last −80 dBm · LQI 2"], ["td", "avg −83 dBm · last −83 dBm · LQI 2"]]]);
   assert.equal(nrows[0].children[0].scope, "row");
   assert.deepEqual(head(route), [["#", "col"], ["hop (there)", "col"], ["there: receiver hears", "col"],
     ["back: receiver hears", "col"], ["cost", "col"]]);
   const rows = route.find((el) => el.tag === "tbody")[0].children;
   assert.deepEqual(rows.map(cells), [
-    [["td", "1"], ["th", "Motion sensor → Plug 2"], ["td", "−83 dBm · LQI 2Plug 2's table"], ["td", "−80 dBm · LQI 2Motion sensor's table"],
+    [["td", "1"], ["th", "Motion sensor → Plug 2"], ["td", "avg −83 dBm · last −83 dBm · LQI 2Plug 2's table"], ["td", "avg −80 dBm · last −80 dBm · LQI 2Motion sensor's table"],
       ["td", "2as the device receives"]],
-    [["td", "2"], ["th", "Plug 2 → Plug 3"], ["td", "−70 dBm · LQI 3Plug 3's table"], ["td", "−72 dBm · LQI 3Plug 2's table"], ["td", "1"]],
-    [["td", "3"], ["th", "Plug 3 → Border router B"], ["td", "– dBm · LQI 3Plug 3's “LQI out”"],
-      ["td", "−66 dBm · LQI 3 derivedPlug 3's table"], ["td", "1"]]]);
+    [["td", "2"], ["th", "Plug 2 → Plug 3"], ["td", "avg −70 dBm · last −70 dBm · LQI 3Plug 3's table"], ["td", "avg −72 dBm · last −72 dBm · LQI 3Plug 2's table"], ["td", "1"]],
+    [["td", "3"], ["th", "Plug 3 → Border router B"], ["td", "LQI 3Plug 3's “LQI out”"],
+      ["td", "avg −66 dBm · last −66 dBm · LQI 3 derivedPlug 3's table"], ["td", "1"]]]);
   // The weakest hop of each direction (hop 1, LQI 2) is marked; the sensor's own table (back of hop 1) is amber.
   assert.deepEqual(rows.map((r) => [has(r.children[2], "weak"), has(r.children[3], "weak")]), [[true, true], [false, false], [false, false]]);
   assert.deepEqual(rows.map((r) => [has(r.children[2], "warn-text"), has(r.children[3], "warn-text")]), [[false, true], [false, false], [false, false]]);
@@ -181,7 +184,7 @@ test("#25 a border router's advertised partition: its sentence moves to 'About t
   const n = buildThreadNetwork(fixture["matter/network_topology"], { haThread: { datasets: null, routers: null,
     agents: { agents: [{ ext_address: "aabbccdd00000110", ext_pan_id: "aabbccddeeff0101", partition_id: 7, age: 30 }], read_at: now / 1000 } } });
   const { box, offer } = render(n, garage);
-  assert.deepEqual(offer.info, [NOTE, PARTITION]);
+  assert.deepEqual(notes(offer), [NOTE, PARTITION]);
   assert.deepEqual(infoButtons(box), ["Neighbours (Thread)", "Entity"]);
   assert.ok(cardText(box, "Entity").includes("Thread partition 7, as advertised"));
   assert.ok(!cardText(box, "Entity").includes(PARTITION));

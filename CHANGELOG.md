@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **All values of a Thread link on the map** (#36): a label has a line each for the average, the last packet and the
+  LQI, because some battery devices report an average that is far too good. Choose the lines in the View tab under
+  "Values on the map". Details and the label's card always show all values, and map, card, neighbours and route now
+  always agree. Device names step aside for the labels. **Fixed:** on a crowded map the label of one link could stand
+  beside another link; grey labels without a place of their own are now left out. Frontend only.
+- **Why a Thread value is missing** (#37): towards a border router the map shows the LQI with an i instead of "– dBm";
+  the label's card and the route card give the reason, and "About these values" says for each type of device which
+  values it can have. The route card notes where average and last packet are far apart, and an unavailable sleeping
+  device shows its last values with the day they were read. Frontend only.
 - **Last packet and the border router's direction in the Thread history** (#38): each record also keeps the RSSI of the
   last packet beside the average, as some battery devices report an average that is far too good. Towards a receiver
   whose table cannot be read, such as a border router outside Matter, the LQI it told the sender is recorded, so that

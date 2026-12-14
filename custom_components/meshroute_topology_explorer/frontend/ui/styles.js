@@ -288,6 +288,7 @@ th { color: var(--mte-muted); font-weight: 500; }
 /* Inside: the body's own scroll box would cut an outer outline. */
 .slideout-info > summary:focus-visible, .slideout .scroll:focus-visible { outline-offset: -2px; }
 .slideout-info p { margin: 4px 0 0; }
+.slideout-info h3 { margin: 10px 0 0; }
 .slideout-section { display: flex; flex-direction: column; gap: 6px; }
 .slideout-section .card-title { font-size: 14px; color: var(--mte-fg); }
 .slideout-table { font-size: 13px; border-collapse: collapse; width: 100%; }
@@ -408,10 +409,10 @@ legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
 .debug-block .actions, .view-tools .actions { margin: 6px 0; }
 .debug-block .button, .view-tools .button { min-height: 44px; border-radius: 10px; padding: 0 14px; font-size: 14px; }
 .view-tools .button { border-color: color-mix(in srgb, var(--mte-fg) 25%, transparent); }
-/* The pill the map draws in a lane around a value: thin outline, rounded ends, upright number. */
+/* The pill the map draws in a lane around a value: thin outline, rounded ends, upright number, a line per value. */
 .rx-sample { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 36px;
-  height: 16px; padding: 0 6px; flex: none; border: 1px solid var(--mte-fg); border-radius: 8px; font-size: 11.5px;
-  line-height: 14px; white-space: nowrap; }
+  min-height: 16px; padding: 0 6px; flex: none; border: 1px solid var(--mte-fg); border-radius: 8px; font-size: 11.5px;
+  line-height: 14px; white-space: pre; text-align: center; }
 /* Confirmation dialog (scan): native <dialog> in the top layer, themed like the panels. */
 dialog.confirm { max-width: min(30em, calc(100vw - 32px)); padding: 20px 24px 16px; border: none; border-radius: 12px;
   background: var(--mte-card); color: var(--mte-fg); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35); }

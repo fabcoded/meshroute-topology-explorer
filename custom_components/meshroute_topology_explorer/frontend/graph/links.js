@@ -122,6 +122,26 @@ export function pillCentre(lane, d) {
   return [lane.x1 - lane.ux * d, lane.y1 - lane.uy * d];
 }
 
+/** Distance of (x, y) from a lane (laneGeometry), CSS pixels. */
+export function laneDistance(lane, x, y) {
+  const d = Math.max(0, Math.min(lane.len, (x - lane.x0) * lane.ux + (y - lane.y0) * lane.uy));
+  return Math.hypot(lane.x0 + lane.ux * d - x, lane.y0 + lane.uy * d - y);
+}
+
+/** Whether a lane runs through or touches the w x h box centred at (x, y): the part of the lane inside both the box's
+ *  width and its height is not empty. */
+export function laneTouches(lane, x, y, w, h) {
+  let [from, to] = [0, lane.len];
+  for (const [start, step, half] of [[lane.x0 - x, lane.ux, w / 2], [lane.y0 - y, lane.uy, h / 2]]) {
+    if (step === 0 && Math.abs(start) > half) return false;
+    if (step === 0) continue;
+    const ends = [(-half - start) / step, (half - start) / step];
+    from = Math.max(from, Math.min(...ends));
+    to = Math.min(to, Math.max(...ends));
+  }
+  return from <= to;
+}
+
 /** Distances from the tip where a w x h pill may sit on the lane, best first: min(share of the lane, diameters x
  *  symbol size) on a lane of at least VALUE.minLane, then the middle. A place counts only if the pill (its extent
  *  along the lane, the box being upright) stays clear of the arrowhead and of the lane's start. Empty: no room. */

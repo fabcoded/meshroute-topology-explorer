@@ -116,7 +116,9 @@ The panel reads through Home Assistant's websocket API and requires an administr
     integration, below), its `host_name` or model, else "Matter node <id>". Availability `null` (border routers, found
     by mDNS) is drawn as available, and Details say so.
   - Readings: link quality 0–3 and RSSI in dBm. Strength `none` (seen dead) and `unknown` are not measured and never
-    drawn as a dead link; RSSI 127 is no value; link quality 0 with a valid RSSI is a measured low reading.
+    drawn as a dead link; an RSSI is valid from −128 to −1 dBm: 127, 0 and positive numbers are no value (OpenThread
+    counts a packet without a measured strength as 0); link quality 0 with a valid RSSI is a measured low reading,
+    without one no value.
   - Parent: the router the end device's own table lists (a Thread child holds only its parent); if it reported
     nothing, the router-role node with the best reading. Other routers listing it are possibly stale (a REED's or
     FED's further routers are real links). None: "parent unknown", the device stays listed.
@@ -165,18 +167,16 @@ The panel reads through Home Assistant's websocket API and requires an administr
     decision; a missing table, a missing entry, an unknown next hop or a loop stops it and names where (unknown, never
     guessed); so does an offline device (Home Assistant's or the Matter client's availability: "offline"). The way
     back: the border router's table is not in the Matter cache, so its first hop is the last hop there mirrored,
-    marked **derived** ("Derived: which way the border router sends is mirrored from the way there; what <receiver>
-    hears is measured. The border router query (#12) reads the border router's own choice."); where its table is
-    there it decides, and a table without a way stops the route. Every further hop from the routers' own tables, the
+    marked **derived** ("The first return hop is inferred from the way there; what <receiver> hears is measured.");
+    where its table is there it decides, and a table without a way stops the route. Every further hop from the routers'
+    own tables, the
     parent delivering to its child. Path cost: the sum of the hops'
     costs as each sender counts them. Default border router: the lowest complete path cost, else the first by name;
     only border routers in the snapshot are destinations (Border routers, below).
-  - Per hop what the receiver hears: its neighbour table (RSSI: the average, the last frame's for a sleepy child or
-    without an average: a sleepy child's average may not be maintained, −13 dBm next to a last −42 dBm on the owner's
-    network), else the sender's route entry's LQI out (no RSSI, "– dBm"). **Weakest hop** of a direction: the lowest
-    LQI, ties by the weaker RSSI (a hop without RSSI never wins a tie), then the first; marked red only below LQI 3
-    (owner 2026-11-09), Details name it either way.
-  - **Read time** (owner 2026-11-09, tiers C/D; the own query #12 and a listener come later): no `Age` field is a
+  - Per hop what the receiver hears (Values of a direction, below). **Weakest hop** of a direction: the lowest LQI,
+    ties by the weaker average (a hop without one never wins a tie), then the first; a hop without a link quality is
+    unknown, never the weakest; marked red only below LQI 3 (owner 2026-11-09), Details name it either way.
+  - **Read time** (owner 2026-11-09, tiers C/D): no `Age` field is a
     data age (the route table's is 8 bit and wraps every 256 s, `router.cpp`), and the server reports no read time.
     The integration observes the Matter client's copy every 10 minutes (its own timer from setup, whether or not the
     history records; one observation as soon as Matter is loaded sets the baseline; no radio traffic; about 20 ms of
@@ -188,6 +188,29 @@ The panel reads through Home Assistant's websocket API and requires an administr
     change; when each fingerprint was last seen only at Home Assistant's final write (a pending delayed save) or when
     the entry unloads. Answer `times` per table `{ lo, hi }` (epoch seconds). A value is **old** on the worst case:
     lo unknown or more than 4 hours ago; old values are amber.
+- **Values of a direction** (#36, #37, owner 2026-12-14, board M43; `engines/thread/reception.js`). One answer to "what
+  does this receiver hear of that sender" serves the map's labels, the label's card, the neighbours and the route, so
+  they never differ. It holds three values: the average (`averageRssi`), the last packet (`lastRssi`) and the LQI,
+  each null where missing. In this order:
+  1. The receiver's neighbour table lists the sender: its values. Where `thread_tables` does not hold the receiver, the
+     snapshot's reading, which passes on the average only (else the last packet, but OpenThread sets both together).
+  2. Otherwise the link quality the receiver told the sender: the sender's route entry's `LQIOut`, 1 to 3, with
+     `LinkEstablished`; 0 is "not known yet". No RSSI.
+  3. Otherwise unknown.
+  - An unavailable receiver's values are not shown, and an unavailable sender's route table is not used.
+  - The answer carries the reason for a missing RSSI as a code (4.3), taken from the data, never from a name or the role
+    alone: a Matter device can be a border router too (device type 0x0091).
+  - The told link quality fills a direction of an existing pair only: no pair, no lane in the overview or beside a
+    route, and no place in "Links with both directions" (6) comes from it. Where the map marks that direction anyway
+    (a route hop, "Parent" or "?" on a device's own lanes) it takes the mark's place.
+  - **A wrong average.** Some battery devices report an average that is far too good, for example −13 dBm next to a last
+    packet of −93 dBm, in their **own** table of their parent; healthy ones differ by 0 to 1 dB. The device measures
+    every packet from its parent itself, nothing is estimated or taken from the parent. OpenThread averages each
+    packet's RSSI with weight 1/8, a packet without a strength as 0 (`link_quality.cpp`, 76b2998), and includes the
+    acknowledgements of the device's polls (`mac.cpp`); one radio driver hands those over without a strength
+    (github.com/openthread/ot-qorvo, `src/qpg6200/radio.c`, 47e3ee6). That the affected devices run that driver is a
+    conclusion, not proven. The LQI is computed from the average, so it is wrong too. Meshroute shows all values and
+    replaces none; from 20 dB difference on the route card says so (own choice between the two groups).
 - **Partitions** (#21). A partition is a part of the Thread network whose routers reach each other; router IDs are
   assigned per partition ("Each partition logically operates as a distinct Thread network with its own Leader, Router
   ID assignments, and network data", openthread.io Thread primer, "Node roles and types", Partitions).
@@ -242,7 +265,7 @@ The panel reads through Home Assistant's websocket API and requires an administr
     into parts without radio contact, and also when a border router is off while its last advertisement is still in
     Home Assistant's mDNS cache (the menu's note, 6). Equal ids, a single
     border router, missing data or an unknown age make no statement, never "not split": a part without a border router
-    advertises nothing. No heuristic tells the two readings apart; a query of the border routers (#12) will.
+    advertises nothing. No heuristic tells the two readings apart.
   - Limit: the age is when Home Assistant last received the advertisement, not that the border router still runs. A
     border router that loses power sends no goodbye (RFC 6762 10.1); its TXT record stays cached until its TTL ends
     (RFC 6762 10 recommends 75 minutes for such records); no Passive Observation Of Failures (RFC 6762 10.5) was
@@ -259,7 +282,7 @@ The panel reads through Home Assistant's websocket API and requires an administr
     `otBorderAgentSetMeshCoPServiceChangedCallback`: "The callback is invoked when the 'Is Active' state of the Border
     Agent or the MeshCoP service TXT data values change.", read 2026-11-15).
   - Routes are neither stopped nor recomputed: router IDs are per partition, so in a split network the routes above,
-    whose router IDs are mapped over all tables, can be wrong or stop. Known limit until fresh data per router (#12).
+    whose router IDs are mapped over all tables, can be wrong or stop. Known limit.
 - `collected_at` is built by the Matter server when the request arrives (matterjs-server main 0bd06f2, 2026-10-31:
   `WebSocketControllerHandler.ts`, `NetworkTopologyService.ts`): the time the panel (or the recorder) took the
   snapshot, never the read time of the tables. The server re-reads neighbour and route tables about once a day
@@ -389,6 +412,13 @@ two differ by a median of 8 LQI and by more than 60 in a tenth of pairs.
   weak", "table has space, link probably weak or aged out", "lqi 0", "table missing or stale", "capacity unknown".
   The model carries the reason as a code with size and capacity, not as text.
 
+Thread (3.2 "Values of a direction"): measured where any of the three values is there (source: the receiver's neighbour
+table, or the link quality it told the sender); implied by a parent link only where none is. Reason codes: `not_matter`
+(a border router that is no Matter device: no table to read), `not_identified` (a node the Matter server could not
+identify), `table_missing` (its neighbour table is not in the Matter server's copy), `not_listed` (the table was read
+and does not list the sender), `lqi0` and `no_link` (listed without a measurement), `no_rssi` (listed with a link
+quality only), `unavailable`.
+
 **Capacity** of a model: the most router entries (routers and coordinator) in any table of its manufacturer and model
 in this network, from at least two devices. A model on one device borrows its manufacturer's largest table ("vendor
 estimate"); "capacity unknown" only when no other device of the manufacturer has a table. "Full" is that many,
@@ -420,8 +450,9 @@ others are "possibly stale". `PreviousChild` is ignored.
 - What needs a missing capability (view, option, finding) is hidden, not greyed. Thread's View tab replaces
   "Communication paths", "Path display" (waits for the Thread reception model) and "Return paths without a table
   entry" by the group "Routes" with one option, "Unused routes" (stored, 11), and the note that a click shows the
-  route to the border router with the lowest path cost; without the route tables one line says they could not be
-  read. The scan
+  route to the border router with the lowest path cost, and by the group "Values on the map" (9.1); without the route
+  tables one line says they could not be read, and "Values on the map" has no "Last packet", which only those tables
+  hold. The scan
   appears only with `capabilities.scan`. Thread findings: offline, parent offline, parent unknown ("The topology lists
   no link between this end device and a router.").
 - One viewer engine per network type. Each network carries `engine` and `capabilities`, stamped by its source's
@@ -761,6 +792,8 @@ own colour (grey by default, the reception colour when lanes are coloured by rec
 - A lane shorter than about 60 px on screen, or one where the pill would touch the arrowhead or a symbol, puts it at the
   lane's middle; where it fits nowhere, the map shows no value and Details keep it.
 - Text values ("Parent", "Route", "–", "?") use the same pill, wider.
+- A label of several lines (Thread, #36) is a box: 12.5 px per line, 2.5 px above and below the text, corners of 7 px
+  (`graph/links.js` `pillBox`, shared with the path history window); one line keeps the round ends.
 - Values of the focus's lanes (click and hover) are never dropped. They keep their place unless it covers the label of
   the selected or hovered device (type line and name, on a light plate) or a symbol: then the pill slides to the next
   free place along its own lane, else the place covering least; on a lane with a single place it stays there, overlap
@@ -849,8 +882,10 @@ user-supplied image or map tiles from a user-configured address.
     names 3 px below the symbol, each centred; (2) all 3 px below, centred; (3) all 3 px above, centred; (4) right of
     the symbol, 4 px from its edge, left-aligned, centred vertically; (5) the same on the left, right-aligned. Equal
     places (the name alone: 1 and 2) are tried once. Without a free place the block is left out, except for the
-    coordinator and the focus, which take the first place, and every device on the focus's paths, which takes the place
-    covering least of the focus's values; a value it still covers is drawn again on top (overlap accepted).
+    coordinator and the focus, and every device on the focus's paths (Thread with a route: every device). Those also
+    step aside (#36): up or down beside the symbol, as far as diagonally, then one or two lines further above or below;
+    without any free place they take the one covering least, where a value, also a grey one of another link, counts
+    four times a name or a symbol; a value it still covers is drawn again on top (overlap accepted).
 
 ## 9. Interaction [v1]
 
@@ -943,6 +978,11 @@ One place per thing; nothing appears twice.
   - **Path display**: grey or coloured by reception, info button "Colour shows the relative reception rank, not
     connection reliability."; three colour pickers (lower, middle, higher reception rank), prefilled with the theme's
     red, yellow and green, dimmed and inert while grey, and while coloured a way back to the defaults (7.1, 8).
+  - **Values on the map** (Thread only, #36): a checkbox per line of a label, all on by default, stored (11): "Average
+    (avg)" ("dBm, over the last packets; far too good on some battery devices."), "Last packet (last)" ("dBm, a single
+    measurement."), "Link quality (LQI)" ("0 to 3, computed from the average."). They change the labels on the map only,
+    at once: layout, routes, weakest hop, path cost, Details, the label's card and the history stay. Without the Thread
+    tables there is no last packet and no checkbox for it (4.6). A Zigbee network has the LQI only and no such group.
   - **On click on a device**: checkbox "Open details", the same setting as the map switch; what the map shows on a
     click follows the communication paths.
   - **Return paths without a table entry (source route)**: off (return path "unknown"), assume (the way up reversed,
@@ -972,7 +1012,7 @@ One place per thing; nothing appears twice.
   - Thread: parent link, neighbour (measured, from the neighbour table, dashed), route hop, derived hop (dash-dot),
     weakest hop below LQI 3 (wider, pill outlined red), unused route (dash-dot, grey), other links while a route is
     shown (solid, thin grey), the glyphs "–"
-    and "?", and "RX" as RSSI in dBm, link quality 0–3 where no RSSI was reported (`THREAD_VALUE`).
+    and "?", the label "LQI 3 ⓘ" of a receiver without a signal strength, and a label with the lines the View tab shows.
   - Longer explanations stay in this specification.
 - **Debug mode** (View tab, end of the paths group, not stored): values and reporters on both lanes, hop numbers, raw tables in Details, the
   scan, per-router "observed unchanged since". ZHA's raw value texts (power source, relationship, device type and the
@@ -1054,8 +1094,13 @@ One place per thing; nothing appears twice.
   **Tables** (#25: on every device with neighbours or a route with hops, where the panel has a tables panel, 9.1;
   `aria-expanded` follows it), role, "Thread leader" where it applies; a border router only Home Assistant's Thread integration lists: "Not in the Matter server's topology: no
   Matter device's neighbour table lists it with a live link."; the preferred border router of the preferred dataset:
-  "Home Assistant's preferred border router of its preferred Thread network.", 3.2), then the cards in the order of the tables panel beside them (owner 2026-11-16, #25): "Neighbours (Thread)" with both
-  directions per neighbour ("hears X: −75 dBm · LQI 3", "heard by X: …", parent first) and the note "From the
+  "Home Assistant's preferred border router of its preferred Thread network.", 3.2; an unavailable sleeping device, under
+  "Unavailable: its last known readings are not drawn.": "Sleep alone does not cause this. Last table read (Dec 8): last
+  packet −93 dBm; LQI 1 at <parent>.", from its own tables, "Dec 8 or earlier" where the lower bound is unknown, only
+  the first sentence without a value, and no diagnosis, #37), then the cards in the order of the tables panel beside
+  them (owner 2026-11-16, #25): "Neighbours (Thread)" with both
+  directions per neighbour ("hears X: avg −75 dBm · last −74 dBm · LQI 3", "heard by X: …", parent first) and the note
+  "From the
   neighbour tables in the Matter server's snapshot; the tables can be many hours old." (with a tables panel: an "i"
   at the title instead), then
   "Route to <border router>" (3.2, board M38: hops and path cost, the way there and back, the hop list
@@ -1064,11 +1109,14 @@ One place per thing; nothing appears twice.
   divider above the first and below every block; first line the hop number in bold, "A → B" wrapping freely and the
   cost as the sender counts it ("cost 1", "cost 1 · as the device receives" on a child's link, "cost ?"), which
   moves to its own line where the first line has no room; then a line "there" and a line "back" where that
-  direction has a hop, each with what the receiver hears ("−87 dBm · LQI 2", "– dBm · LQI 3", "?", amber where it
-  may be old), the tag "derived" where a hop back is mirrored, and whose table it comes from; a hop back that
+  direction has a hop, each with what the receiver hears (all values there are: "avg −87 dBm · last −88 dBm · LQI 2",
+  "LQI 3", "?", wrapping between the values only, amber where it may be old), the tag "derived" where a hop back is
+  mirrored, and whose table it comes from; a hop back that
   reverses no hop there has its own block without number and "there" line; the line above the list says "Per hop:
   what the receiver hears."), the weakest hop of each direction below LQI 3 marked red at the left edge of that
-  direction's line, the derived hop's note, and one line
+  direction's line, under the list each reason for a missing RSSI once and, where average and last packet of a hop
+  differ by 20 dB or more, "Average and last packet are far apart. The average is then usually wrong, and so is the
+  LQI computed from it." (#37), the derived hop's note, and one line
   "Source: Matter server's copy · <holder> read 09:50–10:00 · …" per table the values come from (the date where not
   today: "read yesterday 22:10–08:05"; unknown lower bound: "read before 13:50", "read before 15:09 yesterday"; the table's name where a holder gives
   both), tooltip "Read by the Matter server between 09:50 and 10:00. The server does not report when it reads;
@@ -1095,19 +1143,29 @@ One place per thing; nothing appears twice.
   router>" where the route has hops: the summary of a complete way there ("3 hops · path cost 4"), then where a way
   stops ("The route stops at X: …": the way there in place of the summary, the way back under it), the source line with its amber spans and tooltips, the five-column hop table (#, hop, there, back, cost: the
   weakest marks, amber values, the "derived" tag, each value's table, a child's cost note), the weakest line. Both
-  tables have a header row (`scope="col"`). "About these values" holds the explanations that apply, in this order:
-  the neighbours' note (with neighbours), "Per hop: what the receiver hears." (with a route), the derived hop's note,
+  tables have a header row (`scope="col"`). "About these values" starts with an overview (#37): by the type of the
+  receiver (border router that is no Matter device, router, end device that is always on, sleeping end device) whether
+  dBm and LQI are there and why, when both are missing, and what average, last packet and LQI are. Then it holds the
+  explanations that apply, in this order: the neighbours' note (with neighbours), "Per hop: what the receiver hears."
+  (with a route), the derived hop's note,
   the amber note, what a partition is (an advertised partition). Where no panel can be offered (no neighbours and no
   route with hops, or no panel) the cards keep every explanation: no text is lost.
 - **Thread route on the map** (3.2, boards M38 and M40 A): selecting a device draws its route to the default border
-  router there and back, each direction on its own lane with a pill of two numbers (RSSI over LQI), circled hop
-  numbers on the way there, the weakest hop of each direction below LQI 3 wider with its pill outlined red, the
+  router there and back, each direction on its own lane with a label of one line per value that is there and switched
+  on (View: Values on the map), in this order and without a unit: "avg −72", "last −71", "LQI 3"; no line, no label;
+  towards a receiver without a signal strength "LQI 3 ⓘ", whose card gives the reason (9.5); circled hop numbers on the
+  way there, the weakest hop of each direction below LQI 3 wider with its pill outlined red, the
   derived hop dash-dot; every other measured lane stays in grey with its value, and no device is dimmed. With
   "Unused routes" on, each route hop's unused alternative is drawn dash-dot in grey with "unused · cost N". No value
   covers another or a hop number (owner: every value readable): a pill that would moves half a pill height to the
   right of its lane at any place along it, then at most one pill height and 6 px to the right or across to the left,
-  and as a last resort stacks against the other direction's pill of the same hop; grey values of other links give
-  way where there is no room (`tests/graph-thread-routes.test.mjs`, also at 412 px). A route that stops ends in a stem with "?". Hovering previews the device's own lanes; a border router shows its own lanes. No times on the map.
+  and as a last resort stacks against the other direction's pill of the same hop. A label beside its lane must read as
+  that lane's (#36, "unknown beats wrong"): its centre nearer to a lane of its own pair than to any other drawn lane, its
+  box touching none of those. A grey value of another link without such a place is left out, Details have it; a route's
+  value, never left out, prefers such a place, then one at no other hop's lane, then any
+  (`tests/graph-thread-routes.test.mjs`, also at
+  412 px). A route that stops ends in a stem with "?". Hovering previews the device's own lanes; a border router shows
+  its own lanes, where the link quality it told a neighbour is drawn like a measured neighbour. No times on the map.
 - **Details on click** defaults to on for wide screens, off for narrow ones. It applies to clicks on the map and in
   Devices: it opens the left panel on Details (closed, on Devices, or following on Details), never takes Findings away
   and on narrow screens never pushes the right sheet away. Selecting from Findings or a device named in Details zooms
@@ -1163,8 +1221,13 @@ Code: `frontend/ui/history-*.js` (window, loader, host, partners, links, route, 
 - **One-click entries** (owner 2026-11-05), (2) and (3) open this window on the tab used last (the first time Timeline); none
   changes the map selection, administrators only: (1) a click on any value pill drawn on the map (the selection's lanes
   and the overview's) opens a small **Direct link card** at the pill (not the window; correction 2026-11-05, board M37b B): title
-  "Direct link: A ⇄ B" (the selected device first), both directions one line each ("B hears A · 64 · rank 45 %", Thread "−75 dBm · LQI 3")
-  with a 48 h sparkline (Thread: RSSI) from the loader's cache (values alone while loading; the loader's state text without a
+  "Direct link: A ⇄ B" (the selected device first), both directions one line each ("B hears A · 64 · rank 45 %", Thread
+  "B hears A · avg −75 dBm · last −74 dBm · LQI 3", the
+  values of Details whatever the map shows, and where the RSSI is missing the reason with both names, for example "No
+  dBm: B
+  is not a Matter device, so its measurements cannot be read. This is normal. The LQI comes from A's table.", #37)
+  with a 48 h sparkline (Thread: the average, or the LQI where no record holds one, never both on one scale) from the
+  loader's cache (values alone while loading; the loader's state text without a
   recording), and the buttons "Direct link history ⇄" (window on the Direct link tab, last 48 h) and "Route history" (window on
   Timeline, same pair); × and Esc, a tap on the empty map or another pill closes or replaces it, one card at a time, above the side panels and the tables panel (#25), a phone gets a
   bottom sheet; hit area at least 24 px around the pill, pointer cursor, title "Direct link: A ⇄ B"; (2) the **History to gateway** button next to the name in Details (9.2); (3) "history ↗" on the lines of
@@ -1386,7 +1449,8 @@ Keys:
 - Fill: `none`, `role` or `power` (else, including the former `reception`, `none`).
 - Details on click: `openDetailsOnSelect` (boolean, else by width).
 - Source route: `sourceRoute` `off`, `assume` or `zigpy` (else `assume`, 5.1).
-- Thread: `unusedRoutes` (boolean, "Unused routes", default false, 3.2).
+- Thread: `unusedRoutes` (boolean, "Unused routes", default false, 3.2); `valueAvg`, `valueLast`, `valueLqi` (the lines of
+  a label on the map, 9.1; each on unless stored as false).
 - Pinned positions; later geo positions and map background address (empty by default).
 
 The panel saves one second after the last change, when the page is hidden and on leaving, by read-merge-write: it
