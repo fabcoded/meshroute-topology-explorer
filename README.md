@@ -97,7 +97,7 @@ On a phone the panels open from the bottom: the overview, the findings, the deta
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/thread-route-dark.png">
-  <img src="docs/images/thread-route-light.png" alt="Thread map with the Details of a motion sensor: its route to the border router over three hops, there and back, with RSSI and LQI at each hop and the weakest hop marked in red.">
+  <img src="docs/images/thread-route-light.png" alt="Thread map with the Details of a motion sensor: its route to the border router over three hops, there and back, with average, last packet and LQI at each hop and the weakest hop marked in red.">
 </picture>
 
 Selecting a Thread device draws its route to the border router, there and back, as Thread forwards it, from the route
