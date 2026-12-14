@@ -106,6 +106,17 @@ export function pillSize(textWidth) {
   return { w: Math.max(VALUE.height, textWidth + VALUE.pad), h: VALUE.height };
 }
 
+/** A label of several lines (Thread: average, last packet, LQI; #36) is a box: the height of a line, the space above
+ *  the first and below the last one, the corner radius, CSS pixels. Board M43: no corner runs into a letter. */
+export const ROWS = Object.freeze({ line: 12.5, pad: 2.5, radius: 7 });
+
+/** Size { w, h } of the label around `text`, one line per "\n"; measure(text): its width in the label font. */
+export function pillBox(text, measure) {
+  const rows = String(text).split("\n");
+  const { w, h } = pillSize(Math.max(...rows.map((row) => measure(row))));
+  return { w, h: rows.length > 1 ? rows.length * ROWS.line + 2 * ROWS.pad : h };
+}
+
 /** Pill centre at distance d back from the lane's arrowhead tip, on the lane's line. */
 export function pillCentre(lane, d) {
   return [lane.x1 - lane.ux * d, lane.y1 - lane.uy * d];

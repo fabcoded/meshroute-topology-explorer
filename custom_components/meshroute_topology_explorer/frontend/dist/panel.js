@@ -1289,6 +1289,17 @@ function pillSize(textWidth) {
   return { w: Math.max(VALUE.height, textWidth + VALUE.pad), h: VALUE.height };
 }
 
+/** A label of several lines (Thread: average, last packet, LQI; #36) is a box: the height of a line, the space above
+ *  the first and below the last one, the corner radius, CSS pixels. Board M43: no corner runs into a letter. */
+const ROWS = Object.freeze({ line: 12.5, pad: 2.5, radius: 7 });
+
+/** Size { w, h } of the label around `text`, one line per "\n"; measure(text): its width in the label font. */
+function pillBox(text, measure) {
+  const rows = String(text).split("\n");
+  const { w, h } = pillSize(Math.max(...rows.map((row) => measure(row))));
+  return { w, h: rows.length > 1 ? rows.length * ROWS.line + 2 * ROWS.pad : h };
+}
+
 /** Pill centre at distance d back from the lane's arrowhead tip, on the lane's line. */
 function pillCentre(lane, d) {
   return [lane.x1 - lane.ux * d, lane.y1 - lane.uy * d];
@@ -8031,8 +8042,13 @@ function haloText(ctx, text, x, y, theme, color = theme.foreground) {
   ctx.fillText(text, x, y);
 }
 
-/** Path of an upright pill (rounded ends) centred at (x, y). */
-function pillPath(ctx, x, y, w, h) {
+/** Path of an upright pill centred at (x, y): rounded ends, or corners of `radius` around several lines. */
+function pillPath(ctx, x, y, w, h, radius = null) {
+  if (radius !== null) {
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - h / 2, w, h, radius);
+    return;
+  }
   const r = Math.min(h / 2, w / 2);
   ctx.beginPath();
   ctx.moveTo(x - w / 2 + r, y - h / 2);
@@ -8075,16 +8091,18 @@ function drawBadge(ctx, bx, by, theme, hot) {
 
 /** The value pill (also the path history window's): the lane stops 2 px before it (a background plate, opaque so a
  *  dimmed lane vanishes behind it too), thin outline in the lane's colour (t.line wide, default 1; t.dash for a ghost),
- *  the text upright inside (spec 7.1). Text with "\n" is stacked, one line each (Thread: RSSI over LQI, spec 5.8).
+ *  the text upright inside (spec 7.1). Text with "\n" is stacked in a box with flat corners (links.js pillBox, ROWS).
  *  t: { x, y (centre), w, h, text, color, alpha, line, dash }. */
 function drawPill(ctx, t, theme) {
   const font = theme.font.replace(/(\d+(?:\.\d+)?)px/, `${VALUE.font}px`);
+  const lines = String(t.text).split("\n");
+  const radius = lines.length > 1 ? ROWS.radius : null;
   ctx.globalAlpha = 1;
   ctx.fillStyle = theme.background;
-  pillPath(ctx, t.x, t.y, t.w + 4, t.h + 4);
+  pillPath(ctx, t.x, t.y, t.w + 4, t.h + 4, radius === null ? null : radius + 2);
   ctx.fill();
   ctx.globalAlpha = t.alpha ?? 1;
-  pillPath(ctx, t.x, t.y, t.w, t.h);
+  pillPath(ctx, t.x, t.y, t.w, t.h, radius);
   ctx.lineWidth = t.line ?? 1;
   ctx.setLineDash(t.dash || []);
   ctx.strokeStyle = t.color;
@@ -8092,9 +8110,8 @@ function drawPill(ctx, t, theme) {
   ctx.setLineDash([]);
   ctx.fillStyle = theme.foreground;
   ctx.font = font;
-  const lines = String(t.text).split("\n");
-  const step = t.h / lines.length;
-  lines.forEach((line, i) => ctx.fillText(line, t.x, t.y - t.h / 2 + step * (i + 0.5) + 0.5));
+  // Centred on the label's middle, one line height apart: what remains of the height is the space above and below.
+  lines.forEach((line, i) => ctx.fillText(line, t.x, t.y + (i - (lines.length - 1) / 2) * ROWS.line + 0.5));
   ctx.font = theme.font;
   ctx.globalAlpha = 1;
 }
@@ -8327,11 +8344,7 @@ function drawScene(ctx, scene, pos, view, theme, measure) {
   // (spec 9.3). Both kinds slide along their own lane for a free place; values of the focus's lanes (extra.path) are
   // never dropped (spec 7.1): they fall back to the middle whatever is there. See value() below.
   const addValue = (lane, text, extra) => {
-    // Two lines (Thread routes: RSSI over LQI) stack in a taller pill, as in the path history (ui/history-route.js).
-    const rows = String(text).split("\n");
-    const one = pillSize(Math.max(...rows.map((row) => measure(row))));
-    const w = one.w;
-    const h = rows.length > 1 ? one.h * 1.7 : one.h;
+    const { w, h } = pillBox(text, measure);
     let dists = pillDistances(lane, size, w, h);
     // Then every place along the lane clear of the arrowhead and the start, nearest the first choice first: a value
     // dodges a label or a symbol by sliding along its own lane.
@@ -8351,8 +8364,8 @@ function drawScene(ctx, scene, pos, view, theme, measure) {
     if (extra.separate) {
       // On the lane or half a pill to its right at every place along it first; only then a full pill height out,
       // to the right or across the other lane to the left (at most one pill height and 6 px, rev11a). The height is
-      // that of a two-line pill, so a one-line value ("unused · cost 4") can step clear of a two-line one.
-      const tall = Math.max(h, one.h * 1.7);
+      // at least that of a two-line label, so a one-line value ("unused · cost 4") can step clear of a taller one.
+      const tall = Math.max(h, pillBox("\n", measure).h);
       const shifted = (shifts) => spots.flatMap(([x, y]) => shifts.map((d) => [x + lane.nx * d, y + lane.ny * d]));
       spots = [...shifted([0, tall / 2 + 4]), ...shifted([tall + 6, -(tall / 2 + 4), -(tall + 6)])];
     }
