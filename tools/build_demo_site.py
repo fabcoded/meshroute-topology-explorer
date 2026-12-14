@@ -28,6 +28,7 @@ FILES = (
     "tests/derive.mjs",
     "tests/zigpy-fake.mjs",
     "demo/demo-network.mjs",
+    "demo/thread-history.mjs",
     "demo/index.html",
     f"{FRONTEND}/manifest.json",
     f"{FRONTEND}/brand/icon.png",

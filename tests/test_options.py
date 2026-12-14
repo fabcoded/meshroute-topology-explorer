@@ -161,7 +161,7 @@ class FlowTest(Base):
 
     def test_delete_acts_on_submit_only_when_valid(self):
         history = self.comp.recorder.get_history(self.hass)
-        history.files.append("n", 1_700_000_000, ha_stubs.load(".history").Snapshot({("a", "b"): (1, None)}))
+        history.files.append("n", 1_700_000_000, ha_stubs.load(".history").Snapshot({("a", "b"): (1, None, None)}))
         self.assertEqual(history.files.info()["records"], 1)
         self.submit(self.flow(), keep_days=0, delete=True)  # refused: nothing deleted
         self.assertEqual(history.files.info()["records"], 1)
@@ -205,7 +205,7 @@ class SetupOptionsTest(Base):
 
     def test_removing_the_entry_deletes_the_history(self):
         history = self.comp.recorder.get_history(self.hass)
-        history.files.append("n", 1_700_000_000, ha_stubs.load(".history").Snapshot({("a", "b"): (1, None)}))
+        history.files.append("n", 1_700_000_000, ha_stubs.load(".history").Snapshot({("a", "b"): (1, None, None)}))
         self.assertTrue(history.files.folder.is_dir())
         ha_stubs.run(self.comp.async_remove_entry(self.hass, ha_stubs.FakeEntry()))
         self.assertFalse(history.files.folder.exists())

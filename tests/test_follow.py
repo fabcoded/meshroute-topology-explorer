@@ -83,6 +83,7 @@ class FollowTest(unittest.TestCase):
                                          topology=self.topology)
         self.patch(ha_stubs.load(".zha_scan"), "_application", return_value=self.app)
         self.patch(ha_stubs.load(".sources"), "read_routes", return_value={"radio": "x", "devices": []})
+        self.patch(ha_stubs.load(".sources"), "read_tables", return_value=[])
         zha = json.loads((FIXTURES / "zha-sample.json").read_text())["responses"]["zha/devices"]
         matter = json.loads((FIXTURES / "matter-sample.json").read_text())["responses"]["matter/network_topology"]
         self.hass.data["websocket_api"] = {"zha/devices": (self.handler(zha), None),
@@ -456,7 +457,7 @@ class FollowTest(unittest.TestCase):
         self.skipped("scan state is unknown", prepare=lambda: delattr(self.topology, "_scan_task"))
 
     def test_skip_when_the_last_zigbee_record_is_younger_than_zha_period(self):
-        snapshot = ha_stubs.load(".history").Snapshot({("a", "b"): (1, None)})
+        snapshot = ha_stubs.load(".history").Snapshot({("a", "b"): (1, None, None)})
 
         def record():
             self.history().files.append("zha-entry", time.time() - 600, snapshot)  # 10 min old, period 360 min
@@ -465,7 +466,7 @@ class FollowTest(unittest.TestCase):
 
     def test_an_old_zigbee_record_does_not_stop_the_scan(self):
         calls = self.with_scan_handler()
-        snapshot = ha_stubs.load(".history").Snapshot({("a", "b"): (1, None)})
+        snapshot = ha_stubs.load(".history").Snapshot({("a", "b"): (1, None, None)})
         self.history().files.append("zha-entry", time.time() - 361 * 60, snapshot)
         self.run_forced()
         self.assertEqual(len(calls), 1)

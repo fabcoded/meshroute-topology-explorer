@@ -24,6 +24,9 @@ export const zigbee = Object.freeze({
   build: (payload, options = {}) => buildNetwork(payload, options),
   /** The value under "RX:" of a direction: the raw LQI, "Parent" or "Route" where only they imply it, else a glyph. */
   laneValue,
+  /** The same value for the card of a label; a ZHA table never holds a signal strength, so no note says one is
+   *  missing (#37). */
+  valueText: laneValue, valueNote: () => null,
   /** "–" where the hearer's table was read and does not list the sender, "?" where there is no table to ask. */
   unknownGlyph,
   /** A reading's quality 0..1 for the layout's springs (LQI / 255), or null for no spring. */
@@ -65,7 +68,7 @@ export const zigbee = Object.freeze({
   /** The path history window (ui/history-window.js): routes are walked from the routing tables; LQI 0 to 255. */
   history: Object.freeze({ walks: true, lqiMax: 255, entryText: null,
     /** End devices keep no neighbour table: what they hear is in no record. */
-    keepsNoTable: (device) => device.role === "end device",
+    noTable: (device) => (device.role === "end device" ? "end" : null),
     /** The role of the partner menu's first entry. */
     anchorRole: "coordinator",
     /** Every Zigbee device can be in a record: none is historyless. */

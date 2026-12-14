@@ -2,19 +2,24 @@
 // Thread routes on the drawn map (#11, owner rule: every value readable, never silently hidden; board M38): with a
 // route selected, no two value pills intersect and no hop number sits on a pill, at the default and the densest
 // preset, for the M38-shaped sample (the motion sensor; plug 1 with unused routes on) and a second sample with a climate sensor
-// (Climate sensor; Lamp 1 with unused routes on), also on a phone 412 px wide. The graph view runs in Node on the fakes
-// of graph-fakes.mjs. npm test
+// (Climate sensor; Lamp 1 with unused routes on), also on a phone 412 px wide. In the demo house, whose fitted map is
+// crowded, names step aside for the values (#36): how much they still cover is pinned. The graph view runs in Node on
+// the fakes of graph-fakes.mjs. npm test
 import test from "node:test";
 import assert from "node:assert/strict";
 import { GraphView } from "../custom_components/meshroute_topology_explorer/frontend/graph/graph-view.js";
 import { DENSITY } from "../custom_components/meshroute_topology_explorer/frontend/graph/layout.js";
+import { LANE_OFFSET, laneDistance, laneGeometry } from "../custom_components/meshroute_topology_explorer/frontend/graph/links.js";
+import { SYMBOL_SIZE } from "../custom_components/meshroute_topology_explorer/frontend/graph/symbols.js";
 import { buildThreadNetwork } from "../custom_components/meshroute_topology_explorer/frontend/engines/thread/model.js";
 import { FakeCanvas, fakeEnv } from "./graph-fakes.mjs";
 import { idOf, threadRoutesSample } from "./thread-routes-fixture.mjs";
+import { demoThread } from "../demo/demo-network.mjs";
 
 const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w / 2, b.x + b.w / 2) - Math.max(a.x - a.w / 2, b.x - b.w / 2))
   * Math.max(0, Math.min(a.y + a.h / 2, b.y + b.h / 2) - Math.max(a.y - a.h / 2, b.y - b.h / 2));
 
+/** What the map draws with the device of fixture key `key` (or of the node index `key`) selected. */
 function drawn(sample, density, key, engineView, width = 1400) {
   const network = buildThreadNetwork(sample.topology, { tables: sample.tables, deviceRegistry: sample.registry });
   const env = fakeEnv({ dpr: 1 });
@@ -22,7 +27,7 @@ function drawn(sample, density, key, engineView, width = 1400) {
   view.setNetwork(network);
   env.flush();
   view.setEngineView(engineView);
-  view.selected = view.scene.index.get(idOf(key));
+  view.selected = typeof key === "number" ? key : view.scene.index.get(idOf(key));
   view.draw();
   env.flush();
   return view.lastDraw;
@@ -71,3 +76,89 @@ for (const [name, sample, selections] of CASES) {
     }
   }
 }
+
+/** The drawn labels of class `cls` whose centre is nearer to a lane of another pair than to their own pair's lanes: they
+ *  read as the other link's value. */
+function misplaced(draw, cls) {
+  const lanes = draw.paths.values.map((v) => ({ v, lane: laneGeometry(draw.sx[v.s], draw.sy[v.s], draw.sx[v.h], draw.sy[v.h],
+    draw.size, draw.size, Math.max(1, (LANE_OFFSET * draw.size) / SYMBOL_SIZE)) })).filter((x) => x.lane);
+  const pair = (v) => [v.s, v.h].sort((a, b) => a - b).join();
+  const nearest = (v, own) => Math.min(...lanes.filter((x) => (pair(x.v) === pair(v)) === own).map((x) => laneDistance(x.lane, v.x, v.y)));
+  return draw.paths.values.filter((v) => v.drawn && v.cls === cls && nearest(v, false) < nearest(v, true) - 1e-6);
+}
+
+/** A hub (border router BR) with four neighbours at narrow angles, pinned; the sensor S is behind R1. */
+function hub() {
+  const ext = (n) => `AABBCCDD000001${String(n).padStart(2, "0")}`;
+  const keys = ["BR", "R1", "R2", "R3", "R4", "S"];
+  const neighbour = (k) => ({ extAddress: ext(keys.indexOf(k)), lqi: 3, averageRssi: -60, lastRssi: -61 });
+  const route = (k, out = 3) => ({ extAddress: ext(keys.indexOf(k)), routerId: keys.indexOf(k) + 1, nextHop: 63, pathCost: 0,
+    LQIIn: 3, LQIOut: out, linkEstablished: true, allocated: true });
+  const links = { R1: ["BR", "S"], R2: ["BR"], R3: ["BR"], R4: ["BR"], S: ["R1"] };
+  const nodes = keys.map((k, n) => ({ id: k, kind: k === "BR" ? "border_router" : "matter", network_type: "thread", node_id: k === "BR" ? null : n,
+    role: k === "S" ? "sleepy_end_device" : "router", available: k === "BR" ? null : true, ext_address: ext(n), ext_pan_id: "aabbccddeeff0042", host_name: k }));
+  const tables = Object.entries(links).map(([k, to]) => ({ node_id: keys.indexOf(k), available: true, routing_role: k === "S" ? 2 : 5,
+    ext_address: ext(keys.indexOf(k)).toLowerCase(), rloc16: null, neighbor_table: to.map(neighbour), route_table: to.filter((x) => x !== "S").map((x) => route(x)), times: null }));
+  const dir = { strength: "strong", lqi: 3, rssi: -60 };
+  const connections = [["R1", "BR", null], ["R2", "BR", null], ["R3", "BR", null], ["R4", "BR", null], ["R1", "S", dir]]
+    .map(([a, b, back]) => ({ source: a, target: b, network: "thread", source_to_target: dir, target_to_source: back }));
+  return { topology: { collected_at: 1767268800000, nodes, connections }, tables: { nodes: tables, read_at: 1767268800, observe_seconds: 600 }, registry: [] };
+}
+
+test("#36 a hub with lanes at narrow angles: a label stands at its own lane or is left out, never at the next one", () => {
+  const sample = hub();
+  const network = buildThreadNetwork(sample.topology, { tables: sample.tables });
+  const id = (k) => network.devices.find((d) => d.nodeKey === k).id;
+  let drawnLabels = 0;
+  // The neighbours left, above, above right and right of the hub, as close as a fitted map puts them, turned by 10° each.
+  for (let turn = 0; turn < 360; turn += 10) {
+    for (const far of [90, 120, 160]) {
+      const env = fakeEnv({ dpr: 1 });
+      const view = new GraphView(new FakeCanvas(900, 700), { env, density: DENSITY.medium });
+      const at = (deg, r) => ({ x: r * Math.cos(((deg + turn) * Math.PI) / 180), y: r * Math.sin(((deg + turn) * Math.PI) / 180) });
+      view.setNetwork(network);
+      env.flush();
+      const places = { BR: at(0, 0), R1: at(195, far), R2: at(255, far), R3: at(310, far), R4: at(10, far), S: at(195, 2 * far) };
+      for (const [k, p] of Object.entries(places)) {
+        view.pos.x[view.scene.index.get(id(k))] = p.x;
+        view.pos.y[view.scene.index.get(id(k))] = p.y;
+      }
+      view.cam = { k: 1, cx: 0, cy: 0 };
+      view.selected = view.scene.index.get(id("S"));
+      view.draw();
+      const draw = view.lastDraw;
+      assert.deepEqual(misplaced(draw, "context"), [], `turned by ${turn}°, ${far} px`);
+      drawnLabels += draw.paths.values.filter((v) => v.drawn && v.cls === "context").length;
+    }
+  }
+  assert.ok(drawnLabels > 100, `${drawnLabels} grey labels checked`);
+});
+
+/** Top-left boxes of everything drawn with a label box around its centre. */
+const boxes = (pills) => pills.map((p) => ({ x: p.x - p.w / 2, y: p.y - p.h / 2, w: p.w, h: p.h }));
+const area = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x))
+  * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+test("#36 demo house, every selection on the fitted map: names stay readable, no grey value stands at another link", () => {
+  const sample = demoThread({ readAt: 1767268800 });
+  let [names, touched, worst, grey, wrong] = [0, 0, 0, 0, 0];
+  for (let i = 0; i < 25; i++) {
+    const draw = drawn(sample, DENSITY.medium, i, {});
+    const pills = boxes(draw.pills);
+    for (const b of draw.labelBoxes) {
+      names += 1;
+      const share = pills.reduce((sum, p) => sum + area(b, p), 0) / (b.w * b.h);
+      if (share > 0) touched += 1;
+      worst = Math.max(worst, share);
+    }
+    wrong += misplaced(draw, "context").length;
+    grey += draw.paths.values.filter((v) => v.drawn && v.cls === "context").length;
+  }
+  assert.equal(names, 625, "every name is drawn");
+  assert.ok(grey > 300, `${grey} grey values checked`);
+  assert.equal(wrong, 0, "no grey value stands at another link's lane");
+  // Measured 2026-12-15: 12 of 625 names touch a value, the worst with 10 % of its area. The limits leave room for a
+  // change of the demo house, but not for a name that can no longer be read.
+  assert.ok(touched <= 40, `${touched} names touch a value`);
+  assert.ok(worst <= 0.2, `a value covers ${(worst * 100).toFixed(0)} % of a name`);
+});

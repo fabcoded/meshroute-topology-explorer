@@ -15,8 +15,8 @@
 import { DEFAULT_LABELS, displayLabels, haLabels, labelLines, labelsForAll, MAX_LABEL_WIDTH } from "./labels.js";
 import { fillColor, lineColorOn, powerCategory } from "./palette.js";
 import { toScreen } from "./camera.js";
-import { BAND, DIM, LANE_OFFSET, STEM, VALUE, laneGeometry, laneStyle, pillCentre, pillDistances, pillSize,
-  stemGeometry } from "./links.js";
+import { BAND, DIM, LANE_OFFSET, ROWS, STEM, VALUE, laneDistance, laneGeometry, laneStyle, laneTouches, pillBox,
+  pillCentre, pillDistances, stemGeometry } from "./links.js";
 import { engineFor } from "../engines/index.js";
 import { ROLES, SYMBOL_SIZE, drawSymbol, symbolLayers, symbolParts, symbolSize } from "./symbols.js";
 
@@ -31,6 +31,9 @@ const SMALL_SHARE = 10 / 12;
 const SMALL_LINE_HEIGHT = 12;
 /** Opacity of the plate under a focus device's label. */
 const PLATE_ALPHA = 0.85;
+/** A label without a free place takes the one covering least, where a value counts this many times a name or a symbol
+ *  of the same area. Own choice (#36; what it gives on the demo house: tests/graph-thread-routes.test.mjs). */
+const VALUE_WEIGHT = 4;
 
 /** Screen length (CSS px) of the shortest focus lane of device `index` at camera `cam`, as drawn by drawScene: the
  *  hops of the engine's focus with `index` selected (engines/<type>/scene.js focus; view: the graph view, whose
@@ -182,8 +185,13 @@ function haloText(ctx, text, x, y, theme, color = theme.foreground) {
   ctx.fillText(text, x, y);
 }
 
-/** Path of an upright pill (rounded ends) centred at (x, y). */
-function pillPath(ctx, x, y, w, h) {
+/** Path of an upright pill centred at (x, y): rounded ends, or corners of `radius` around several lines. */
+function pillPath(ctx, x, y, w, h, radius = null) {
+  if (radius !== null) {
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - h / 2, w, h, radius);
+    return;
+  }
   const r = Math.min(h / 2, w / 2);
   ctx.beginPath();
   ctx.moveTo(x - w / 2 + r, y - h / 2);
@@ -226,16 +234,18 @@ export function drawBadge(ctx, bx, by, theme, hot) {
 
 /** The value pill (also the path history window's): the lane stops 2 px before it (a background plate, opaque so a
  *  dimmed lane vanishes behind it too), thin outline in the lane's colour (t.line wide, default 1; t.dash for a ghost),
- *  the text upright inside (spec 7.1). Text with "\n" is stacked, one line each (Thread: RSSI over LQI, spec 5.8).
+ *  the text upright inside (spec 7.1). Text with "\n" is stacked in a box with flat corners (links.js pillBox, ROWS).
  *  t: { x, y (centre), w, h, text, color, alpha, line, dash }. */
 export function drawPill(ctx, t, theme) {
   const font = theme.font.replace(/(\d+(?:\.\d+)?)px/, `${VALUE.font}px`);
+  const lines = String(t.text).split("\n");
+  const radius = lines.length > 1 ? ROWS.radius : null;
   ctx.globalAlpha = 1;
   ctx.fillStyle = theme.background;
-  pillPath(ctx, t.x, t.y, t.w + 4, t.h + 4);
+  pillPath(ctx, t.x, t.y, t.w + 4, t.h + 4, radius === null ? null : radius + 2);
   ctx.fill();
   ctx.globalAlpha = t.alpha ?? 1;
-  pillPath(ctx, t.x, t.y, t.w, t.h);
+  pillPath(ctx, t.x, t.y, t.w, t.h, radius);
   ctx.lineWidth = t.line ?? 1;
   ctx.setLineDash(t.dash || []);
   ctx.strokeStyle = t.color;
@@ -243,9 +253,8 @@ export function drawPill(ctx, t, theme) {
   ctx.setLineDash([]);
   ctx.fillStyle = theme.foreground;
   ctx.font = font;
-  const lines = String(t.text).split("\n");
-  const step = t.h / lines.length;
-  lines.forEach((line, i) => ctx.fillText(line, t.x, t.y - t.h / 2 + step * (i + 0.5) + 0.5));
+  // Centred on the label's middle, one line height apart: what remains of the height is the space above and below.
+  lines.forEach((line, i) => ctx.fillText(line, t.x, t.y + (i - (lines.length - 1) / 2) * ROWS.line + 0.5));
   ctx.font = theme.font;
   ctx.globalAlpha = 1;
 }
@@ -352,12 +361,14 @@ function focusLaneStyle(hop, state, theme, colored) {
   return hop.weak ? { ...base, width: base.width + 1.5 } : base;
 }
 
+/** A measured value in debug mode: with the hearer's name, under a label of several lines on a line of its own. */
+const withHearer = (text, hearer) => (text ? `${text}${text.includes("\n") ? "\n" : " "}\u2190 ${hearer.label}` : text);
+
 /** The value of a focus hop (drawScene): the engine's own text (hop.text), else the lane's value, which debug mode
  *  follows with the hearer's name where it was measured. */
-function focusText(hop, state, engine, texts, debug, hearer) {
-  let text = hop.text ?? engine.laneValue(hop.dir, texts);
-  if (debug && state === "measured" && hop.text === undefined) text += ` \u2190 ${hearer.label}`;
-  return text;
+function focusText(hop, state, engine, texts, view, hearer) {
+  const text = hop.text ?? engine.laneValue(hop.dir, texts, view);
+  return view.debug && state === "measured" && hop.text === undefined ? withHearer(text, hearer) : text;
 }
 
 /** The outline of a focus hop's pill (drawScene): the scale's bad colour, twice as wide, where the hop is the weakest
@@ -465,6 +476,7 @@ export function drawScene(ctx, scene, pos, view, theme, measure) {
   const texts = { uncertain: "0 (uncertain)", parent: "Parent", route: "Route", pathUnknown: "path unknown",
     ...(view.texts || {}) };
   const laneTexts = [];
+  const drawnLanes = []; // every lane drawn: { lane (its geometry), pair: [sender, hearer], grey }
   const glyphs = [];
   const order = [];
   const classes = Object.fromEntries([...(engine ? engine.scene.classes : []), "assumed", "predicted", "none"]
@@ -478,11 +490,8 @@ export function drawScene(ctx, scene, pos, view, theme, measure) {
   // (spec 9.3). Both kinds slide along their own lane for a free place; values of the focus's lanes (extra.path) are
   // never dropped (spec 7.1): they fall back to the middle whatever is there. See value() below.
   const addValue = (lane, text, extra) => {
-    // Two lines (Thread routes: RSSI over LQI) stack in a taller pill, as in the path history (ui/history-route.js).
-    const rows = String(text).split("\n");
-    const one = pillSize(Math.max(...rows.map((row) => measure(row))));
-    const w = one.w;
-    const h = rows.length > 1 ? one.h * 1.7 : one.h;
+    if (!text) return null; // an engine may leave no line of a label (Thread: the View tab's values, #36)
+    const { w, h } = pillBox(text, measure);
     let dists = pillDistances(lane, size, w, h);
     // Then every place along the lane clear of the arrowhead and the start, nearest the first choice first: a value
     // dodges a label or a symbol by sliding along its own lane.
@@ -492,20 +501,24 @@ export function drawScene(ctx, scene, pos, view, theme, measure) {
     for (let d = VALUE.tip + along / 2; d <= lane.len - VALUE.end - along / 2; d += 4) slide.push(d);
     dists = [...dists, ...slide.sort((p, q) => Math.abs(p - first) - Math.abs(q - first))];
     if (!dists.length) {
-      if (!extra.path) return null;
-      dists = [lane.len / 2]; // never dropped: the middle, overlap accepted
+      // A lane too short for the label: a grey one of a separating engine still gets the places beside it (below).
+      if (!extra.path && !extra.separate) return null;
+      dists = [lane.len / 2]; // a path's value is never dropped: the middle, overlap accepted
     }
     let spots = dists.filter((d, i) => dists.findIndex((e) => Math.abs(e - d) < 1) === i).map((d) => pillCentre(lane, d));
     // An engine that wants every focus value apart (focus.separate: Thread routes, board M38) also offers each place
     // shifted to the lane's right, away from the other direction's lane, so the two pills of a short hop sit side by
-    // side; value() then keeps them clear of each other and of the hop numbers.
+    // side; value() then keeps them clear of each other and of the hop numbers, and takes a place beside the lane only
+    // where the label reads as this lane's (belongs).
     if (extra.separate) {
       // On the lane or half a pill to its right at every place along it first; only then a full pill height out,
       // to the right or across the other lane to the left (at most one pill height and 6 px, rev11a). The height is
-      // that of a two-line pill, so a one-line value ("unused · cost 4") can step clear of a two-line one.
-      const tall = Math.max(h, one.h * 1.7);
-      const shifted = (shifts) => spots.flatMap(([x, y]) => shifts.map((d) => [x + lane.nx * d, y + lane.ny * d]));
-      spots = [...shifted([0, tall / 2 + 4]), ...shifted([tall + 6, -(tall / 2 + 4), -(tall + 6)])];
+      // at least that of a two-line label, so a one-line value ("unused · cost 4") can step clear of a taller one.
+      const tall = Math.max(h, pillBox("\n", measure).h);
+      const shifted = (shifts) => spots.flatMap(([x, y]) => shifts.map((d) => [x + lane.nx * d, y + lane.ny * d, d !== 0]));
+      // `clear`: just past the two symbols, the nearest place beside a lane shorter than the label.
+      const clear = (w * Math.abs(lane.nx) + h * Math.abs(lane.ny) + size) / 2 + 4;
+      spots = [...shifted([0, tall / 2 + 4]), ...shifted([clear, -(tall / 2 + 4), -clear, tall + 6, -(tall + 6)])];
     }
     const t = { text, x: spots[0][0], y: spots[0][1], w, h, spots, ...extra };
     laneTexts.push(t);
@@ -538,13 +551,13 @@ export function drawScene(ctx, scene, pos, view, theme, measure) {
       const geo = laneGeometry(sx[lane.s], sy[lane.s], sx[lane.h], sy[lane.h], size, size, offset);
       if (!geo) continue;
       const style = laneStyle(o.stroke, dir.rating, theme, { colored, state, weight: o.weight });
+      drawnLanes.push({ lane: geo, pair: [lane.s, lane.h], grey: true });
       items.push({ lane: geo, style, key: styleKey(style), rank: o.rank });
       count(o);
       pairsDrawn.add(lane.pair);
       if (!debug) continue; // values beside every lane in debug mode; otherwise only on the focus's lanes
-      let text = engine.laneValue(dir, texts);
-      if (state === "measured") text += ` \u2190 ${scene.nodes[lane.h].label}`;
-      addValue(geo, text, { path: false, alpha, color: style.color, pair: [lane.s, lane.h] });
+      const text = engine.laneValue(dir, texts, view);
+      addValue(geo, state === "measured" ? withHearer(text, scene.nodes[lane.h]) : text, { path: false, alpha, color: style.color, pair: [lane.s, lane.h] });
     }
     ctx.globalAlpha = alpha;
     lanes += strokeLanes(ctx, items.sort(byRankAndStyle), true);
@@ -617,9 +630,10 @@ export function drawScene(ctx, scene, pos, view, theme, measure) {
       if (!lane) continue;
       const state = dir && (dir.state === "measured" || dir.state === "implied") ? dir.state : "unknown";
       const style = focusLaneStyle(hop, state, theme, colored);
+      drawnLanes.push({ lane, pair: [s, h], grey: Boolean(hop.context) });
       items.push({ lane, style, key: styleKey(style), rank: hop.rank });
       count(hop);
-      const text = focusText(hop, state, engine, texts, debug, scene.nodes[h]);
+      const text = focusText(hop, state, engine, texts, view, scene.nodes[h]);
       const t = addValue(lane, text, { path: !hop.context, context: Boolean(hop.context), alpha: 1,
         ...focusPillLine(hop, style, theme), pair: [s, h], separate: Boolean(route.separate) });
       if (hop.number) numbers.push({ lane, n: hop.number });
@@ -670,6 +684,9 @@ export function drawScene(ctx, scene, pos, view, theme, measure) {
   // A label block (labels.js labelLines): type above the symbol, readable name and Home Assistant name below it. It
   // tries its places in turn: split around the symbol, then the whole block below, above, right and left (places that
   // come out the same, as with the name alone, are tried once: below, above, right, left). Every line must be free.
+  // A label that is drawn in any case (`forced`) also steps aside (stepAside): down or up beside the symbol, as far as
+  // diagonally, then one or two lines further below or above, as values of several lines take the places around a
+  // device (#36); the others keep the five places, so no map gets more names.
   const smallFont = theme.font.replace(/(\d+(?:\.\d+)?)px/, (m, px) => `${Math.round(Number(px) * SMALL_SHARE * 10) / 10}px`);
   const lineOf = (line) => {
     const small = line.role === "ha";
@@ -685,7 +702,12 @@ export function drawScene(ctx, scene, pos, view, theme, measure) {
       return box;
     });
   };
-  const places = (x, y, above, below) => {
+  const stepAside = (x, y, height, all) => [
+    ...[y, y - height, y + half + 1, y - half - 1 - height].flatMap((top) =>
+      [stack(all, top, x + half + 4, "left"), stack(all, top, x - half - 4, "right")]),
+    ...[1, 2].map((n) => half + n * LINE_HEIGHT).flatMap((d) => [y + d, y - d - height]).flatMap((top) =>
+      [stack(all, top, x, "center"), stack(all, top, x + half, "left"), stack(all, top, x - half, "right")])];
+  const places = (x, y, above, below, forced) => {
     const r = half;
     const all = [...above, ...below];
     const height = all.reduce((sum, l) => sum + l.h, 0);
@@ -696,6 +718,7 @@ export function drawScene(ctx, scene, pos, view, theme, measure) {
       stack(all, y - r - 3 - height, x, "center"),
       stack(all, y - height / 2, x + r + 4, "left"),
       stack(all, y - height / 2, x - r - 4, "right"),
+      ...(forced ? stepAside(x, y, height, all) : []),
     ];
     const seen = new Set();
     return out.filter((boxes) => {
@@ -709,24 +732,36 @@ export function drawScene(ctx, scene, pos, view, theme, measure) {
   const protectedRects = [];
   // Every label line placed so far (focus, anchors, then the rest): separate values keep clear of all of them.
   const labelRects = [];
-  // The focus's values as drawn ({ rect, t }), and those a label had to cover: they are drawn again on top.
+  // The values drawn with a focus, the grey ones of other links included ({ rect, t }), and those a label had to cover:
+  // they are drawn again on top.
   const valueRects = [];
   const covered = new Set();
   const overlapArea = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x))
     * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
   const rectOf = (b) => ({ x: b.cx - b.line.w / 2, y: b.cy - b.line.h / 2, w: b.line.w, h: b.line.h });
+  // Area of a rectangle covered by device symbols (a pill never covers one where a lane has another place).
+  const symbolArea = (r) => {
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      if (onScreen(i)) sum += overlapArea(r, { x: sx[i] - half, y: sy[i] - half, w: size, h: size });
+    }
+    return sum;
+  };
+  const coveredArea = (r, others) => others.reduce((sum, q) => sum + overlapArea(r, q), 0);
+  /** What a label line at `r` would cover: a value counts VALUE_WEIGHT times a name or a symbol. */
+  const coverCost = (r) => VALUE_WEIGHT * coveredArea(r, valueRects.map((v) => v.rect)) + coveredArea(r, labelRects) + symbolArea(r);
   const label = (i, forced) => {
     if (!onScreen(i)) return;
     const node = scene.nodes[i];
     const { above, below } = labelLines(node, lineSwitches, texts.kinds || {});
     if (!above.length && !below.length) return;
-    const options = places(sx[i], sy[i], above.map(lineOf), below.map(lineOf));
+    const options = places(sx[i], sy[i], above.map(lineOf), below.map(lineOf), forced);
     let spot = options.find((boxes) => boxes.every((b) => !placed.hits({ ...rectOf(b), owner: i }))) || null;
     if (!spot && !forced) { dropped++; return; }
     if (!spot) {
-      // No free place: the place covering least of the focus's values (the first where none is placed yet), so a
-      // device lying on a lane keeps its label beside the lane's value where it can; a value it still covers wins.
-      const over = (boxes) => boxes.reduce((sum, b) => sum + valueRects.reduce((a, v) => a + overlapArea(rectOf(b), v.rect), 0), 0);
+      // No free place: the place covering least (the first of equal ones), so a device lying on a lane keeps its label
+      // beside the lane's value where it can; a value it still covers wins.
+      const over = (boxes) => boxes.reduce((sum, b) => sum + coverCost(rectOf(b)), 0);
       spot = options.reduce((best, boxes) => (over(boxes) < over(best) ? boxes : best));
       for (const v of valueRects) if (spot.some((b) => overlapArea(rectOf(b), v.rect) > 0)) covered.add(v);
     }
@@ -753,13 +788,14 @@ export function drawScene(ctx, scene, pos, view, theme, measure) {
   };
   const pills = new Map(); // every pill drawn this frame, once (a pill covered by a label is drawn again, same place)
   const drawValue = (t) => drawPill(ctx, t, theme);
-  // Area of a rectangle covered by device symbols (a pill never covers one where a lane has another place).
-  const symbolArea = (r) => {
-    let sum = 0;
-    for (let i = 0; i < n; i++) {
-      if (onScreen(i)) sum += overlapArea(r, { x: sx[i] - half, y: sy[i] - half, w: size, h: size });
-    }
-    return sum;
+  const samePair = (p, q) => (p[0] === q[0] && p[1] === q[1]) || (p[0] === q[1] && p[1] === q[0]);
+  /** Whether a label at a place beside its lane (`shift`; one on the lane always does) reads as that lane's: its centre
+   *  is nearer to a lane of its own pair than to any other of `lanes`, and its box touches none of those. */
+  const belongs = (t, [x, y, shift], lanes = drawnLanes) => {
+    if (!shift) return true;
+    const own = Math.min(...lanes.filter((d) => samePair(d.pair, t.pair)).map((d) => laneDistance(d.lane, x, y)));
+    return lanes.every((d) => samePair(d.pair, t.pair)
+      || (laneDistance(d.lane, x, y) > own && !laneTouches(d.lane, x, y, t.w, t.h)));
   };
   // Last resort of separate values (value() below): still on another value or a hop number, so stack it against the
   // other direction's pill of the same hop, above, below or beside it, which keeps the two readable as one pair.
@@ -782,9 +818,9 @@ export function drawScene(ctx, scene, pos, view, theme, measure) {
     const box = (x, y) => ({ x: x - t.w / 2 - 2, y: y - t.h / 2 - 2, w: t.w + 4, h: t.h + 4 });
     // Separate values treat device symbols and labels as hard as other values (rev11a): a pill on a symbol or a
     // name hides the device.
-    const cost = (r) => (t.separate ? ([...valueRects.map((v) => v.rect), ...numberRects, ...labelRects]
-      .reduce((sum, q) => sum + overlapArea(r, q), 0) + symbolArea(r)) * 1000
-      : symbolArea(r) + protectedRects.reduce((sum, q) => sum + overlapArea(r, q), 0));
+    const cost = (r) => (t.separate
+      ? (coveredArea(r, [...valueRects.map((v) => v.rect), ...numberRects, ...labelRects]) + symbolArea(r)) * 1000
+      : symbolArea(r) + coveredArea(r, protectedRects));
     const consider = (x, y) => {
       const r = box(x, y);
       const area = cost(r);
@@ -795,13 +831,19 @@ export function drawScene(ctx, scene, pos, view, theme, measure) {
       t.y = y;
       return area === 0;
     };
-    for (const [x, y] of t.spots) {
+    // Beside its lane a label must read as that lane's: "unknown beats wrong". One that may be left out takes no other
+    // place; one that is never dropped (black, on a route) prefers such places, then those at no other hop's lane.
+    const strong = drawnLanes.filter((d) => !d.grey);
+    const order = (p) => (belongs(t, p) ? 0 : belongs(t, p, strong) ? 1 : 2);
+    const spots = t.path && t.separate ? t.spots.map((p) => [order(p), p]).sort((p, q) => p[0] - q[0]).map(([, p]) => p) : t.spots;
+    for (const spot of spots) {
+      const [x, y] = spot;
       if (t.path) {
         if (consider(x, y)) break;
         continue;
       }
       const r = box(x, y);
-      if (placed.hits(r)) continue;
+      if (placed.hits(r) || !belongs(t, spot)) continue;
       rect = r;
       t.x = x;
       t.y = y;
@@ -810,7 +852,7 @@ export function drawScene(ctx, scene, pos, view, theme, measure) {
     if (t.path && t.separate && least >= 1000 && t.pair) besidePartner(t, consider);
     if (!rect) return false;
     placed.add(rect);
-    if (t.path) valueRects.push({ rect, t });
+    if (t.path || t.context) valueRects.push({ rect, t });
     drawValue(t);
     values++;
     pills.set(t, { x: t.x, y: t.y, w: t.w, h: t.h, pair: t.pair }); // where it ended up: the click target (spec 9.5)

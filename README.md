@@ -97,7 +97,7 @@ On a phone the panels open from the bottom: the overview, the findings, the deta
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/thread-route-dark.png">
-  <img src="docs/images/thread-route-light.png" alt="Thread map with the Details of a motion sensor: its route to the border router over three hops, there and back, with RSSI and LQI at each hop and the weakest hop marked in red.">
+  <img src="docs/images/thread-route-light.png" alt="Thread map with the Details of a motion sensor: its route to the border router over three hops, there and back, with average, last packet and LQI at each hop and the weakest hop marked in red.">
 </picture>
 
 Selecting a Thread device draws its route to the border router, there and back, as Thread forwards it, from the route
@@ -119,11 +119,12 @@ the integration therefore keeps a record of every link's reception, the routing 
     receiver.
   - **Route:** the hops as a Metro-Map or in place on the map (Mesh), with a time slider. Earlier routes stay as faded
     ghosts.
-  - **Direct link:** both directions of one link between two neighbours over time. A click on a reception pill in
-    the Route view opens it.
+  - **Direct link:** both directions of one link between two neighbours over time, with the values at the pointer (or
+    the arrow keys) beside the chart, or as a table. A click on a reception pill in the Route view opens it.
 - **48 h sparklines** in Details show how each neighbour's reception moved.
 - **Thread in the window:** Thread routes are shown on the map and in Details, but not recorded in the history yet
-  [later, #11]: the window shows the direct link and its neighbours per record.
+  [later, #11]: the window shows the direct link and its neighbours per record, with the
+  average, the last packet and the LQI of each direction.
 
 ![Timeline of Router 23 and the coordinator over 7 days: the route there changes twice (via Router 32, then over four hops, then three), the route back once, with the rank of the weakest hop below each route.](docs/images/history-timeline.png)
 

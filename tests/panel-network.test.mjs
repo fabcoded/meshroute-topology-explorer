@@ -14,8 +14,8 @@ import { threadParts } from "../custom_components/meshroute_topology_explorer/fr
 import { SettingsClient } from "../custom_components/meshroute_topology_explorer/frontend/ui/settings.js";
 import { buildScene } from "../custom_components/meshroute_topology_explorer/frontend/graph/renderer.js";
 import { ENGINES } from "../custom_components/meshroute_topology_explorer/frontend/engines/index.js";
-import { laneValue, legendEntries, threadValue } from "../custom_components/meshroute_topology_explorer/frontend/engines/thread/lanes.js";
-import { threadNeighbourRows, threadReception } from "../custom_components/meshroute_topology_explorer/frontend/engines/thread/details.js";
+import { labelText, laneValue, legendEntries, valueText } from "../custom_components/meshroute_topology_explorer/frontend/engines/thread/lanes.js";
+import { threadNeighbourRows } from "../custom_components/meshroute_topology_explorer/frontend/engines/thread/details.js";
 import { buildThreadNetwork } from "../custom_components/meshroute_topology_explorer/frontend/engines/thread/model.js";
 import { translator } from "../custom_components/meshroute_topology_explorer/frontend/ui/i18n.js";
 import { adapterByKey } from "../custom_components/meshroute_topology_explorer/frontend/adapters/index.js";
@@ -259,21 +259,21 @@ test("map: the overview draws parent links and neighbours; a click shows the dev
   assert.equal(own.nodes.size, 4);
 });
 
-test("arrow values for Thread: RSSI in dBm, link quality only without RSSI; unknown stays a glyph", () => {
-  assert.equal(threadValue({ state: "measured", rssi: -75, lqi: 3 }), "−75 dBm");
-  assert.equal(threadValue({ state: "measured", rssi: null, lqi: 2 }), "LQI 2");
-  assert.equal(threadValue({ state: "measured", rssi: -75, lqi: 3 }, "lqi"), "LQI 3");
-  assert.equal(threadValue({ state: "unknown", reason: { code: "not_matter" } }), "?");
-  assert.equal(laneValue({ state: "measured", scale: "thread-lqi", rssi: -36, lqi: 3 }, {}), "−36 dBm");
-  assert.equal(threadReception({ state: "measured", rssi: -36, lqi: 3 }), "−36 dBm · LQI 3");
+test("values for Thread (#36): a line per value on the map, one text with units elsewhere; unknown stays a glyph", () => {
+  const plain = (s) => s.replaceAll("\u00a0", " ");
+  assert.equal(plain(labelText({ rssi: -75, last: -74, lqi: 3 })), "avg −75\nlast −74\nLQI 3");
+  assert.equal(plain(laneValue({ state: "measured", scale: "thread-lqi", rssi: -36, last: null, lqi: 3 }, {}, {})), "avg −36\nLQI 3");
+  assert.equal(laneValue({ state: "unknown", reason: { code: "not_matter" } }, {}), "?");
+  assert.equal(plain(valueText({ state: "measured", rssi: -36, last: -37, lqi: 3 })), "avg −36 dBm · last −37 dBm · LQI 3");
+  assert.equal(valueText({ state: "unknown", reason: { code: "not_listed" } }), "–");
 });
 
 test("legend for Thread lists what its map draws, nothing about stages", () => {
   const ids = legendEntries({ foreground: "#000", muted: "#888" }).map((e) => e.id);
   assert.deepEqual(ids, ["parent", "neighbour", "route", "route-derived", "route-weak", "unused", "context", "not-listed",
-    "no-table-thread", "rx-thread"]); // #11: the route rows
+    "no-table-thread", "rx-told", "rx-thread"]); // #11: the route rows, #37: a label without dBm
   const t = translator("en");
-  for (const id of ids.slice(0, -1)) assert.notEqual(t(`legend.link.${id}`), `legend.link.${id}`);
+  for (const id of ids.slice(0, -2)) assert.notEqual(t(`legend.link.${id}`), `legend.link.${id}`);
 });
 
 test("details rows: the parent first, both directions per neighbour", () => {

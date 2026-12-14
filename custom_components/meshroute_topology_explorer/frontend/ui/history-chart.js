@@ -52,13 +52,6 @@ export function linePath(points, x, y) {
   return d;
 }
 
-/** The value of series points at the record nearest to t: { t, value } or null for an empty series. */
-export function nearestPoint(points, t) {
-  let best = null;
-  for (const p of points) if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
-  return best;
-}
-
 /** An axis tick's label: the date at a day boundary, else the time of day, so a 12 h tick is never read as the date. */
 export function tickText(tick, locale = "en", zone = undefined) {
   return tick.day ? dayText(tick.t, locale, zone) : timeText(tick.t, locale, zone).split(" ").pop();

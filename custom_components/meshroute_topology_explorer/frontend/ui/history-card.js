@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The small "Direct link" card a click on a reception pill opens at the pill (spec 9.5, board M37b B): both directions of
-// the pill's lane, each with its value now and a 48 h sparkline, and two buttons into the regular pair window (Direct
-// link tab, Route tab). It never touches the map selection; one card at a time (the host owns it). Runs in the browser.
+// the pill's lane, each with its values now and a 48 h sparkline, why a value is missing (Thread, #37), and two buttons
+// into the regular pair window (Direct link tab, Route tab). It never touches the map selection; one card at a time (the host owns it). Runs in the browser.
 import { h } from "./dom.js";
 import { sparkModel, sparkline } from "./history-sparkline.js";
 import { settingsLink } from "./status-pill.js";
@@ -10,22 +10,24 @@ import { INTEGRATION_PATH } from "./ha-links.js";
 const GAP = 14;
 const EDGE = 8;
 
-/** "B hears A · 64 · rank 45 %" (Zigbee) or "B hears A · −75 dBm · LQI 3" (Thread): the pill's text plus what it leaves out. */
-export function cardLine(t, link, name, engine) {
+/** "B hears A · 64 · rank 45 %" (Zigbee) or "B hears A · avg −75 dBm · last −74 dBm · LQI 3" (Thread): every value the
+ *  engine knows of the direction (link.text), whatever the map shows, and its rank where it has one. */
+export function cardLine(t, link, name) {
   const parts = [t("history.card_hears", { hearer: name(link.hearer), sender: name(link.sender) }), link.text];
-  if (engine === "zigbee" && link.rankPct !== null) parts.push(t("history.card_rank", { pct: link.rankPct }));
-  if (engine !== "zigbee" && link.rssi !== null && link.lqi !== null) parts.push(`LQI ${link.lqi}`);
+  if (link.rankPct !== null) parts.push(t("history.card_rank", { pct: link.rankPct }));
   return parts.join(" · ");
 }
 
-/** The points of the 48 h line for `link` (the hearer's own reading of the sender): Thread draws RSSI where recorded. */
-export function cardSeries(history, link, engine) {
-  const lane = history.lane(link.hearer, link.sender, { last: true }, null);
-  return lane.aHearsB.map(([time, lqi, rssi]) => [time, engine !== "zigbee" && typeof rssi === "number" ? rssi : lqi]);
+/** The points [time, value] of the 48 h line for `link` (the hearer's own reading of the sender), on one scale: the
+ *  average RSSI where the records hold one (a record without it leaves a gap), else the LQI; never both (#36). */
+export function cardSeries(history, link) {
+  const points = history.lane(link.hearer, link.sender, { last: true }, null).aHearsB;
+  const field = points.some((p) => typeof p[2] === "number") ? 2 : 1;
+  return points.map((p) => [p[0], p[field] ?? null]);
 }
 
 /** Open the card. ctx: { host (the map's element), t, x, y (the pill's centre in it), a, b, links (GraphView.pairLinks), names(id),
- *  engine, loader, onOpen("lane" | "timeline"), onClose() }. Returns { el, close }. */
+ *  loader, onOpen("lane" | "timeline"), onClose() }. Returns { el, close }. */
 export function openPairCard(ctx) {
   const { t, a, b } = ctx;
   const title = t("history.link_title", { a: ctx.names(a), b: ctx.names(b) });
@@ -35,7 +37,9 @@ export function openPairCard(ctx) {
   const el = h("div", { class: "pair-card", role: "dialog", "aria-label": title, tabIndex: -1,
     on: { keydown: (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(); } } } },
   h("div", { class: "card-head" }, h("b", { text: title }), close),
-  ...rows.map(({ link, spark }) => h("div", { class: "card-row" }, h("span", { text: cardLine(t, link, ctx.names, ctx.engine) }), spark)),
+  ...rows.map(({ link, spark }) => h("div", { class: "card-row" }, h("span", { text: cardLine(t, link, ctx.names) }), spark)),
+  ...ctx.links.filter((link) => link.note).map((link) => h("small", { class: "muted card-note",
+    text: t(link.note, { hearer: ctx.names(link.hearer), sender: ctx.names(link.sender) }) })),
   note,
   h("div", { class: "card-actions" },
     h("button", { type: "button", class: "button", text: t("history.card_direct"), on: { click: () => ctx.onOpen("lane") } }),
@@ -71,7 +75,7 @@ export function openPairCard(ctx) {
     }
     if (!result.history) return;
     for (const { link, spark } of rows) {
-      const model = sparkModel(cardSeries(result.history, link, ctx.engine));
+      const model = sparkModel(cardSeries(result.history, link));
       if (model) spark.replaceChildren(sparkline(model));
     }
   }

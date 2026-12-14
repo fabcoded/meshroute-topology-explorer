@@ -60,17 +60,21 @@ JOURNEYS = [
     # #21: border routers A and B advertise different partitions: the pill's second line says so
     ("Thread partitions advertised: pill", "network=thread&matter=routes&partitions=1&steps=wait:300",
      [r"pill [^;]*Border routers advertise 2 partitions;"]),
+    # #36: the View tab's switches take lines off the labels at once; the link quality alone stays
+    ("Thread values on the map: avg and last switched off", "network=thread&matter=routes&select=Motion%20sensor&right=view&steps=wait:300;"
+     "click:%23mte-view-valueavg;click:%23mte-view-valuelast;labels:LQI",
+     [r"labels LQI;"]),
 ]
 # #22: the route card's hop list stays inside the card, with long names, at the default drawer and on a phone
 ROUTE_QUERY = "network=thread&matter=routes&longnames=1&select=Motion%20sensor&left=details&steps=wait:300"
 # #25: the tables panel, opened by "Tables" or by the route card's "i", beside the left panel or as a sheet (name,
-# query, window, expected mode of the last state, patterns: a regex for the last state line, or (step, regex) for the
+# query, window, expected mode of the last state; "tables" counts the overview in "About these values" too, patterns: a regex for the last state line, or (step, regex) for the
 # state line after that step, counted from 0)
 TABLES = "network=thread&matter=routes&longnames=1&left=details"
 SENSOR = "aa:bb:cc:dd:00:00:00:0a"  # the motion sensor's id in tests/thread-routes-fixture.mjs
 TABLES_JOURNEYS = [
     ("#25 Tables at 1280: beside the drawer", f"{TABLES}&select=Motion%20sensor&tables=1&steps=wait:300", "1280,800", "side",
-     [r"info closed; tablesbutton true", r"tables 2 "]),
+     [r"info closed; tablesbutton true", r"tables 3 "]),
     ("#25 an 'i' at 1280: About these values expanded", f"{TABLES}&select=Motion%20sensor&tables=info&steps=wait:300", "1280,800", "side",
      [r"info open; tablesbutton true; panelfocus summary"]),
     ("#25 Tables at 1280 with both panels open", f"{TABLES}&select=Motion%20sensor&right=view&tables=1&steps=wait:300", "1280,800", "side",
@@ -81,7 +85,7 @@ TABLES_JOURNEYS = [
     ("#25 boundary 809 px, info expanded: side by side, no table scrolls sideways", f"{TABLES}&select=Motion%20sensor&tables=info&steps=wait:300",
      "809,800", "side", [r"box 320,49,793,", r"info open"]),
     ("#25 a border router: neighbours only", f"{TABLES}&select=Border%20router%20A&tables=1&steps=wait:300", "1280,800", "side",
-     [r"tables 1 ", r"routehops - card -"]),
+     [r"tables 2 ", r"routehops - card -"]),
     ("#25 808 px: a sheet over the full width", f"{TABLES}&select=Motion%20sensor&tables=1&steps=wait:300", "808,800", "sheet", []),
     ("#25 phone: a sheet above the bottom sheet", f"{TABLES}&select=Motion%20sensor&tables=1&phone=1&steps=wait:300", "412,860", "sheet", []),
     # keyboard: Enter on "Tables" opens it with focus on its close button, Esc closes only the panel, focus back on "Tables"
@@ -121,6 +125,17 @@ TABLES_JOURNEYS = [
     # another tab of the left panel takes it away
     ("#25 leaving the Details tab closes it", f"{TABLES}&select=Motion%20sensor&tables=1&steps=wait:300;click:[role=tab]:nth-child(2)",
      "1280,800", None, [r"slideout closed", r"left findings"]),
+]
+# #39: the cursor of the Direct link charts (fields as in TABLES_JOURNEYS)
+VALUES = r"Lamp 1 hears Border router A: avg \u2212\d+ dBm, last \u2212\d+ dBm, LQI \d · Border router A hears Lamp 1: LQI 2"
+CURSOR_JOURNEYS = [
+    ("#39 cursor: mouse and keys move it in both charts, Esc removes it, then closes the window",
+     "network=thread&matter=routes&select=Lamp%201&pair=Border%20router%20A&htab=lane&steps=wait:300;point:0.5;"
+     "focus:.hist-charts;key:End;key:ArrowLeft;key:Escape;key:Escape", "1280,800", None,
+     [(0, r"cursor 0 of 2 "), (1, r"cursor 2 of 2 "), (3, rf"cursor 2 of 2 \([^)]*{VALUES}"), (4, r"cursor 2 of 2 "),
+      (5, r"cursor 0 of 2 \(-\).*; history Direct link|history Direct link; cursor 0 of 2 \(-\)"), r"history closed"]),
+    ("#39 cursor on a phone, Zigbee's one chart", PAIR.replace("&steps=wait:300", "&htab=lane&phone=1&steps=wait:300;point:0.98"), "390,844", None,
+     [r"cursor 1 of 1 \([^)]*hears Router \d+: LQI \d+ · "]),
 ]
 # #4: a phone window with a system bar; the dev page pads the panel's container as Home Assistant does
 INSET_JOURNEYS = [
@@ -302,7 +317,7 @@ def main() -> int:
             failed += bool(problems or errors)
             print(f"{'FAIL' if problems or errors else 'ok  '} {name} ({time.monotonic() - started:.1f}s)"
                   + (f"\n     {problems or errors}" if problems or errors else ""))
-        for name, query, size, mode, patterns in TABLES_JOURNEYS:
+        for name, query, size, mode, patterns in TABLES_JOURNEYS + CURSOR_JOURNEYS:
             started = time.monotonic()
             lines, errors = journey_log(chrome, query, size)
             state = lines[-1]

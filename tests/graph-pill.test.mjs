@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 // The value pill (spec 7.1) drawn by the renderer's drawPill, which the map and the path history window share: the
 // single-line output equals what the map drew before the function was extracted (an opaque plate 4 px larger, a 1 px
-// outline in the lane's colour, the text upright at y + 0.5), and the stacked form puts one text line per row. npm test
+// outline in the lane's colour, the text upright at y + 0.5), and a label of several lines is a box (#36). npm test
 import test from "node:test";
 import assert from "node:assert/strict";
 import { drawPill } from "../custom_components/meshroute_topology_explorer/frontend/graph/renderer.js";
+import { pillBox } from "../custom_components/meshroute_topology_explorer/frontend/graph/links.js";
 import { recordingContext } from "./graph-fakes.mjs";
 
 const theme = { background: "#ffffff", foreground: "#212121", font: "12px sans-serif" };
@@ -25,10 +26,19 @@ test("a one-line pill is drawn as the map drew it before", () => {
   assert.equal(ctx.calls.filter((c) => c[0] === "fill").length, 1, "only the plate is filled");
 });
 
-test("a stacked pill writes one line per row, evenly, inside the pill", () => {
+test("#36 a label of several lines is a box: 12.5 px per line, 2.5 px above and below, corners of 7 px", () => {
+  const measure = (text) => text.length * 5;
+  assert.deepEqual(pillBox("LQI 3", measure), { w: 37, h: 16 }, "one line keeps the pill's height");
+  assert.deepEqual(pillBox("avg −72\nLQI 3", measure), { w: 47, h: 30 }, "as wide as its widest line");
+  assert.deepEqual(pillBox("avg −72\nlast −102\nLQI 3", measure), { w: 57, h: 42.5 });
   const ctx = recordingContext();
-  drawPill(ctx, { x: 10, y: 100, w: 50, h: 28, text: "−75 dBm\nLQI 3", color: "#eb6834" }, theme);
+  drawPill(ctx, { x: 10, y: 100, ...pillBox("avg −72\nlast −72\nLQI 3", measure), text: "avg −72\nlast −72\nLQI 3",
+    color: "#eb6834" }, theme);
   const texts = ctx.calls.filter((c) => c[0] === "fillText");
-  assert.deepEqual(texts.map((c) => c[1]), ["−75 dBm", "LQI 3"]);
-  assert.deepEqual(texts.map((c) => c[3]), [100 - 14 + 7 + 0.5, 100 - 14 + 21 + 0.5]);
+  assert.deepEqual(texts.map((c) => c[1]), ["avg −72", "last −72", "LQI 3"]);
+  assert.deepEqual(texts.map((c) => c[3]), [88, 100.5, 113], "one line height apart around the middle");
+  const boxes = ctx.calls.filter((c) => c[0] === "roundRect");
+  assert.deepEqual(boxes.map((c) => c.slice(1)), [[10 - 28, 100 - 23.25, 56, 46.5, 9], [10 - 26, 100 - 21.25, 52, 42.5, 7]],
+    "the opaque plate 2 px around the outline");
+  assert.equal(ctx.calls.filter((c) => c[0] === "arc").length, 0, "no round ends");
 });

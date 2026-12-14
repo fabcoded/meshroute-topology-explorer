@@ -288,6 +288,7 @@ th { color: var(--mte-muted); font-weight: 500; }
 /* Inside: the body's own scroll box would cut an outer outline. */
 .slideout-info > summary:focus-visible, .slideout .scroll:focus-visible { outline-offset: -2px; }
 .slideout-info p { margin: 4px 0 0; }
+.slideout-info h3 { margin: 10px 0 0; }
 .slideout-section { display: flex; flex-direction: column; gap: 6px; }
 .slideout-section .card-title { font-size: 14px; color: var(--mte-fg); }
 .slideout-table { font-size: 13px; border-collapse: collapse; width: 100%; }
@@ -408,10 +409,10 @@ legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
 .debug-block .actions, .view-tools .actions { margin: 6px 0; }
 .debug-block .button, .view-tools .button { min-height: 44px; border-radius: 10px; padding: 0 14px; font-size: 14px; }
 .view-tools .button { border-color: color-mix(in srgb, var(--mte-fg) 25%, transparent); }
-/* The pill the map draws in a lane around a value: thin outline, rounded ends, upright number. */
+/* The pill the map draws in a lane around a value: thin outline, rounded ends, upright number, a line per value. */
 .rx-sample { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 36px;
-  height: 16px; padding: 0 6px; flex: none; border: 1px solid var(--mte-fg); border-radius: 8px; font-size: 11.5px;
-  line-height: 14px; white-space: nowrap; }
+  min-height: 16px; padding: 0 6px; flex: none; border: 1px solid var(--mte-fg); border-radius: 8px; font-size: 11.5px;
+  line-height: 14px; white-space: pre; text-align: center; }
 /* Confirmation dialog (scan): native <dialog> in the top layer, themed like the panels. */
 dialog.confirm { max-width: min(30em, calc(100vw - 32px)); padding: 20px 24px 16px; border: none; border-radius: 12px;
   background: var(--mte-card); color: var(--mte-fg); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35); }
@@ -550,7 +551,7 @@ dialog.history-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .hist-tabs, .hist-ranges, .hist-switch, .hist-seg { display: inline-flex; border: 1px solid var(--mte-outline); border-radius: 18px; overflow: hidden; }
 .htab, .seg { min-height: 32px; padding: 0 14px; border: none; background: none; color: var(--mte-fg); font: inherit; font-size: 13px; cursor: pointer; }
 .htab.on, .seg.on { background: var(--mte-fg); color: var(--mte-card); }
-.seg.static { cursor: default; }
+.seg.static { display: flex; align-items: center; cursor: default; }
 .hist-ranges:empty { display: none; }
 .hist-body { flex: 1; min-height: 0; overflow: auto; padding: 0 20px 18px; }
 .hist-dir h4 { margin: 12px 0 2px; display: flex; align-items: baseline; gap: 6px; }
@@ -563,7 +564,19 @@ dialog.history-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .hist-chart .region { fill: color-mix(in srgb, var(--mte-fg) 8%, transparent); }
 .hist-chart .clicked { stroke: var(--mte-fg); stroke-dasharray: 4 3; }
 .hist-chart .now { stroke: var(--mte-muted); }
-.hist-chart .cross { stroke: var(--mte-fg); opacity: 0.45; }
+/* The cursor (#39): a finger drags it sideways, vertical drags scroll the page. */
+.hist-charts { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.cursor { pointer-events: none; }
+.cursor line { stroke: var(--mte-fg); stroke-width: 1.2; }
+.cursor circle { fill: var(--mte-card); stroke-width: 2.5; }
+.cursor rect { fill: var(--mte-card); stroke-width: 2; }
+.cursor .plain rect { stroke: var(--mte-muted); stroke-width: 1; }
+.cursor text { fill: var(--mte-fg); font-size: 11.5px; font-weight: 600; }
+.hist-chart .line { fill: none; stroke-width: 1.6; }
+.hist-chart .line.last { stroke-width: 1.2; stroke-dasharray: 1.5 4; stroke-linecap: round; }
+.hist-chart .line.same { stroke-dasharray: 7 7; }
+.hist-chart .line.last.same { stroke-dasharray: 1.5 9.5; }
+.hist-chart .pt.last { fill: var(--mte-card); stroke-width: 1.6; }
 .hist-readout { min-height: 18px; margin: 2px 0; }
 .hist-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 8px; }
 .hist-legend .key { display: inline-block; width: 18px; height: 3px; margin-right: 6px; vertical-align: middle; }
@@ -585,10 +598,13 @@ dialog.history-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .hist-record { margin-left: 44px; }
 .hist-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .hist-table th, .hist-table td { padding: 4px 8px; text-align: left; border-bottom: 1px solid var(--mte-divider); }
+.hist-table td:first-child { white-space: nowrap; }
+.hist-table .first, .hist-table th[scope="colgroup"] { border-left: 1px solid var(--mte-divider); }
 @media (max-width: 560px) {
   /* A dialog sits in the top layer, outside the padded container: keep it clear of the system bars (#4). */
   dialog.history-dialog { width: 100vw; height: 100dvh; max-width: none; border-radius: 0; box-sizing: border-box;
     padding-top: var(--safe-area-inset-top, 0px); padding-bottom: var(--safe-area-inset-bottom, 0px); }
   .hist-body { padding: 0 12px 14px; }
+  .hist-table th, .hist-table td { padding: 4px; }
 }
 `;

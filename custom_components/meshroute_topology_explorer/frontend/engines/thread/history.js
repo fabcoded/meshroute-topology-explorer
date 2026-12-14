@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: MIT
-// What the path history needs of Thread (spec 5.8, 9.5, board M36): the window's text for a lane value (RSSI over link
-// quality, both written out), which devices have no history, and the History button's partner (#24). Pure. npm test
-const MINUS = "−";
+// What the path history needs of Thread (spec 5.8, 9.5, board M36): the window's text for a lane value (average, last
+// packet and link quality, one line each, as on the map), which devices have no history, and the History button's partner (#24). Pure. npm test
 
-/** Pill text of a lane value [lqi, rssi] as the records hold it: "−75 dBm" over "LQI 3"; no RSSI leaves the first line out. */
+/** Pill text of a lane value [lqi, rssi, last] as the records hold it, always every value whatever the map's switches
+ *  say: "avg −75" over "last −77" over "LQI 3"; a value the record lacks has no line, without any it is "?". */
 export function entryText(entry) {
-  if (!entry) return "?";
-  const [lqi, rssi] = entry;
-  const lines = [];
-  if (typeof rssi === "number") lines.push(`${rssi < 0 ? MINUS : ""}${Math.abs(rssi)} dBm`);
-  lines.push(typeof lqi === "number" ? `LQI ${lqi}` : "LQI ?");
-  return lines.join("\n");
+  const [lqi, rssi, last] = entry || [null, null, null];
+  return [["avg", rssi], ["last", last], ["LQI", lqi]].filter(([, value]) => value !== null)
+    .map(([name, value]) => `${name} ${String(value).replace("-", "−")}`).join("\n") || "?";
 }
+
+/** Why what `device` hears can be in no record beyond the LQI it told others: "unread" where it is available, no
+ *  Matter device (a border router outside Matter, a node the Matter server cannot place) and no neighbour table of it
+ *  came with the snapshot, else null. A Matter device whose table merely lists nobody can be read (review of #38). */
+export const noTable = (device) => (device.available && device.matter === false && device.tableRead === false ? "unread" : null);
 
 /** A border router only Home Assistant's Thread integration lists (#20) has no reading the history records. */
 export const historyless = (device) => device.inTopology === false;

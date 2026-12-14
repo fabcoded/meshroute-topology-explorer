@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Thread routes on screen (#11, boards M38 and M40 A): the map's route focus (two numbers per hop, hop numbers, the
+// Thread routes on screen (#11, boards M38 and M40 A): the map's route focus (a line per value, hop numbers, the
 // weakest hop, a derived hop dash-dot, other lanes grey with values, unused alternatives only with the View option),
 // the Details hop list with source and age (amber over 4 hours; source line and notes in the tables panel, #25), the
 // View option, the adapter's read of thread_tables. Fixture: tests/thread-routes-fixture.mjs. Run: npm test
@@ -9,7 +9,6 @@ import { installFakeDom, FakeEl } from "./dom-fake.mjs";
 import { buildThreadNetwork } from "../custom_components/meshroute_topology_explorer/frontend/engines/thread/model.js";
 import { buildScene } from "../custom_components/meshroute_topology_explorer/frontend/graph/renderer.js";
 import { ENGINES } from "../custom_components/meshroute_topology_explorer/frontend/engines/index.js";
-import { hopText } from "../custom_components/meshroute_topology_explorer/frontend/engines/thread/scene.js";
 import { OLD_TABLE_MS, mayBeOld, readText, routeHolders, routeRows } from "../custom_components/meshroute_topology_explorer/frontend/engines/thread/details.js";
 import { readThread } from "../custom_components/meshroute_topology_explorer/frontend/adapters/matter.js";
 import { translator } from "../custom_components/meshroute_topology_explorer/frontend/ui/i18n.js";
@@ -31,13 +30,8 @@ function detailsWithTables(network, id, extra = {}) {
   const slideout = new Slideout();
   thread.details(container, { network, t: translator("en"), id, onSelect() {}, onFindings() {}, slideout, ...extra });
   const offer = slideout.offered;
-  return { container, info: offer ? offer.info : [], route: offer ? offer.sections.find((x) => /^Route to/.test(x.textContent)) : undefined };
+  return { container, info: offer ? offer.info.map((x) => (typeof x === "string" ? x : x.textContent)) : [], route: offer ? offer.sections.find((x) => /^Route to/.test(x.textContent)) : undefined };
 }
-
-test("#11 hop text: RSSI over LQI, '– dBm' where no RSSI was read", () => {
-  assert.equal(hopText({ rssi: -88, lqi: 2 }), "−88 dBm\nLQI 2");
-  assert.equal(hopText({ rssi: null, lqi: 3 }), "– dBm\nLQI 3");
-});
 
 test("#11 selecting a device draws its route there and back, numbered, weakest marked, derived dash-dot (M38)", () => {
   const i = at("XS");
@@ -53,7 +47,7 @@ test("#11 selecting a device draws its route there and back, numbered, weakest m
   assert.equal(byKey.get(key("BRB", "P3")).stroke, "dashdot");
   assert.equal(byKey.get(key("BRB", "P3")).assumed, true);
   assert.equal(byKey.get(key("XS", "P2")).weak, true); // LQI 2 against 3 and 3
-  assert.equal(byKey.get(key("XS", "P2")).text, "−83 dBm\nLQI 2");
+  assert.equal(byKey.get(key("XS", "P2")).text, "avg\u00a0−83\nlast\u00a0−83\nLQI\u00a02");
   // M40 A: every other measured lane in grey with its value, no device dimmed.
   const context = focus.hops.filter((x) => x.cls === "context");
   assert.ok(context.some((x) => `${x.s}>${x.h}` === key("LU", "LO")));
@@ -129,8 +123,8 @@ test("#11 #25 Details: the route card with its hop list; source line and derived
   assert.equal(container.find((el) => el.tag === "ol").length, 1, "the hop list");
   assert.match(route.textContent, /Source: Matter server's copy · /);
   assert.match(route.textContent, /Lamp 2 \(neighbour table\) read [^·–]+–[^·]+ · Plug 1 read /);
-  assert.doesNotMatch(text, /Source: |Derived: /, "the drawer leaves them to the panel");
-  assert.ok(info.includes("Derived: which way the border router sends is mirrored from the way there; what Lamp 2 hears is measured. The border router query (#12) reads the border router's own choice."));
+  assert.doesNotMatch(text, /Source: |The first return hop/, "the drawer leaves them to the panel");
+  assert.ok(info.includes("The first return hop is inferred from the way there; what Lamp 2 hears is measured."));
   assert.doesNotMatch(text + route.textContent + info.join(""), /details\.|route\.reason|route\.source/);
   const source = route.find((el) => el.tag === "p" && /^Source:/.test(el.textContent))[0];
   assert.equal(source.find((el) => el.tag === "span" && el.title).length, 3, "one tooltip per table");

@@ -193,7 +193,7 @@ export function openHistoryWindow(ctx) {
       const h0 = hop && hop.hops ? hop.hops[lane.context.hopIndex] : null;
       const clickedText = h0 && typeof h0.lqi === "number" ? (typeof h0.rankPct === "number" ? t("history.lane_clicked", { lqi: h0.lqi, pct: h0.rankPct })
         : t("history.lane_clicked_plain", { lqi: h0.lqi })) : null;
-      renderLane(view, { t, theme, lane: data, lqiMax: caps.lqiMax, keepsNoTable: caps.keepsNoTable, deviceOf: deviceOf(history), labelOf: labels, now: now(),
+      renderLane(view, { t, theme, lane: data, lqiMax: caps.lqiMax, noTable: caps.noTable, deviceOf: deviceOf(history), labelOf: labels, now: now(),
         firstRecord: history.snapshots[0].t, ids: lane.context ? lane.context.ids : [], context: lane.context, fromRow: lane.fromRow,
         clickedText, windowKey: lane.key, zone: ctx.zone, width, state, onWindow: (key) => { lane.key = key; show(); } });
     }

@@ -8,8 +8,8 @@ File `<quoted network id>.<YYYY-MM-DD>.jsonl`, one JSON object per line:
   network address no device holds is kept as its text, e.g. "0x2B82"); a row refers to a key by its position over all
   `k` lines of the file, so a file never needs rewriting.
 - `{"t": epoch_seconds, "e": [...], "r": [...], "l": [...], "p": [...]}` one record, all tables of the network:
-  `e` neighbour entries [receiver, sender, lqi(, rssi)]: receiver = the device whose table reports the value (it hears
-  the sender), lqi and rssi numbers or null, the trailing rssi left out when null;
+  `e` neighbour entries [receiver, sender, lqi, rssi, last]: receiver = the device whose table reports the value (it
+  hears the sender), then its Reading, nulls at the end left out (records before #38 have no last);
   `r` routing entries [holder, destination, next hop, status]: status is ZHA's text ("Active", ...);
   `l` route records [device, [relay, ...]]: the relays between the device and the coordinator, as zigpy holds them.
   `p` parent links [child, parent], from the neighbour entries' relationship (see sources.py);
@@ -31,8 +31,18 @@ from typing import Any, NamedTuple
 from urllib.parse import quote, unquote
 
 SUFFIX = ".jsonl"
-# Neighbour table entries: (receiver key, sender key) -> (lqi, rssi).
-Entries = dict[tuple[str, str], tuple[int | None, int | None]]
+
+
+class Reading(NamedTuple):
+    """What a receiver hears of a sender: LQI, average RSSI and the last packet's RSSI (dBm); None where not read."""
+
+    lqi: int | None
+    rssi: int | None = None
+    last: int | None = None
+
+
+# Neighbour table entries: (receiver key, sender key) -> Reading.
+Entries = dict[tuple[str, str], Reading]
 
 
 class Snapshot(NamedTuple):
@@ -48,11 +58,19 @@ class Snapshot(NamedTuple):
         return not (self.neighbours or self.routes or self.relays or self.parents)
 
 
+def _values(reading: Reading) -> list[int | None]:
+    """A reading as a row holds it: the LQI, then the RSSI values without the nulls at the end."""
+    values = list(reading)
+    while len(values) > 1 and values[-1] is None:
+        values.pop()
+    return values
+
+
 def _rows(snapshot: Snapshot, index: dict[str, int]) -> dict[str, Any]:
     """The `e`, `r`, `l` members of a record line for a key table."""
     out: dict[str, Any] = {"e": []}
-    for (receiver, sender), (lqi, rssi) in sorted(snapshot.neighbours.items()):
-        out["e"].append([index[receiver], index[sender], lqi] + ([] if rssi is None else [rssi]))
+    for (receiver, sender), reading in sorted(snapshot.neighbours.items()):
+        out["e"].append([index[receiver], index[sender], *_values(reading)])
     if snapshot.routes:
         out["r"] = [[index[h], index[d], index[n], status] for h, d, n, status in snapshot.routes]
     if snapshot.relays:
@@ -110,7 +128,7 @@ def _parse(path: Path, keys: list[str] | None = None) -> Iterator[tuple[float, S
                     continue
                 if "e" in obj:
                     current = Snapshot(
-                        {(keys[e[0]], keys[e[1]]): (e[2], e[3] if len(e) > 3 else None) for e in obj["e"]},
+                        {(keys[receiver], keys[sender]): Reading(*values[:3]) for receiver, sender, *values in obj["e"]},
                         tuple((keys[r[0]], keys[r[1]], keys[r[2]], r[3]) for r in obj.get("r", [])),
                         tuple((keys[x[0]], tuple(keys[i] for i in x[1])) for x in obj.get("l", [])),
                         tuple((keys[c], keys[q]) for c, q in obj.get("p", [])))
@@ -207,15 +225,16 @@ class HistoryFiles:
             self.folder.rmdir()
 
     def series(self, network: str, receiver: str, sender: str, since: float) -> list[list[Any]]:
-        """Points [time, lqi(, rssi)] of what `receiver`'s table reported for `sender`, records since `since`."""
+        """Points [time, lqi, rssi, last] (nulls at the end left out) of what `receiver`'s table reported for `sender`,
+        records since `since`."""
         points: list[list[Any]] = []
         for _n, day, path in self._files(network):
             if day < _day(since):
                 continue
             for t, snapshot in _parse(path):
-                value = snapshot.neighbours.get((receiver, sender))
-                if t >= since and value is not None:
-                    points.append([int(t), value[0]] + ([value[1]] if value[1] is not None else []))
+                reading = snapshot.neighbours.get((receiver, sender))
+                if t >= since and reading is not None:
+                    points.append([int(t), *_values(reading)])
         return points
 
     def last_time(self, network: str) -> float | None:

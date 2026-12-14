@@ -120,9 +120,9 @@ test("a tap on a pill asks for its card (both devices, the pill's place) and lea
   assert.equal(view._pillAt(p.x, p.y, -1), null, "non-administrators: no pill target");
 });
 
-test("pairLinks gives both directions of a pair as the pills show them, the hearer's value and rank", () => {
+test("pairLinks gives both directions of a pair with the engine's text, rank and no note on Zigbee", () => {
   const { view } = setup();
   const [aHearsB, bHearsA] = view.pairLinks("c", "r1");
-  assert.deepEqual([aHearsB.sender, aHearsB.hearer, aHearsB.lqi, bHearsA.sender, bHearsA.hearer, bHearsA.lqi], ["r1", "c", 200, "c", "r1", 180]);
-  assert.equal(aHearsB.text, "200");
+  assert.deepEqual([aHearsB.sender, aHearsB.hearer, aHearsB.text, bHearsA.sender, bHearsA.hearer, bHearsA.text], ["r1", "c", "200", "c", "r1", "180"]);
+  assert.deepEqual([aHearsB.note, bHearsA.note], [null, null], "a ZHA table holds no signal strength: none is missing");
 });

@@ -14,7 +14,7 @@ export { createHistoryCache, hopContext, weakestHop };
 export { RANGES, LANE_HALF_WINDOW } from "./history-records.js";
 
 /** What the path history window needs to know of a network type: { walks (a routing table, so routes are walked),
- *  lqiMax (top of the LQI axis), keepsNoTable(device) (what it hears is in no record), entryText(entry) (the pill text of a lane value where there is no walk),
+ *  lqiMax (top of the LQI axis), noTable(device) (why what it hears is in no record: "end", "unread" or null, the end of a history.lane_no_values_* text), entryText(entry) (the pill text of a lane value where there is no walk),
  *  anchorRole (the partner menu's first entries), historyless(device) (no History partner, no pair badge), gateway(network, id)
  *  (the History button's partner or null, #24) }. */
 export const historyCaps = (network) => engineFor(network).history;

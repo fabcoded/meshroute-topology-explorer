@@ -5,15 +5,17 @@ and of matter_server's MatterClient and MatterNode still holds. The nodes are bu
 from the server's node list (MatterNode(dataclass_from_dict(MatterNodeData, ...)), client.py) and updated the way it
 applies an attribute_updated event (MatterNode.update_attribute); no Matter server runs and nothing is sent."""
 
+import time
 from types import SimpleNamespace
 
+from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState
 from matter_server.client.client import MatterClient
 from matter_server.client.models.node import MatterNode
 from matter_server.common.helpers.util import dataclass_from_dict
 from matter_server.common.models import MatterNodeData
 
-from custom_components.meshroute_topology_explorer import thread_tables
+from custom_components.meshroute_topology_explorer import recorder, thread_tables
 from custom_components.meshroute_topology_explorer.const import DOMAIN
 
 from .compat import MockConfigEntry
@@ -39,6 +41,17 @@ def node(node_id, attributes):
         "interview_version": 6, "available": True, "attributes": attributes}))
 
 
+def load_matter(hass, *nodes):
+    """Home Assistant's Matter entry, loaded, with a client that holds `nodes` and is never connected."""
+    client = MatterClient("ws://matter-server.invalid/ws", None)
+    client._nodes = {n.node_id: n for n in nodes}  # what start_listening fills from the node list
+    matter = MockConfigEntry(domain="matter", state=ConfigEntryState.LOADED)
+    matter.add_to_hass(hass)
+    matter.runtime_data = SimpleNamespace(adapter=SimpleNamespace(matter_client=client))  # helpers.get_matter reads this
+    hass.config.components.add("matter")
+    return matter
+
+
 async def test_11_21_thread_tables_from_the_real_client_model(hass, hass_ws_client, entry):
     leader = node(14, {"0/53/1": 6, "0/53/63": EXT, "0/53/7": [neighbour(EXT + 4, 0xF000, 2, -86, -88, False)],
                        "0/53/8": [route(EXT, 0x7000, 28, 63, 0, 0, 0, False),
@@ -47,12 +60,7 @@ async def test_11_21_thread_tables_from_the_real_client_model(hass, hass_ws_clie
     # #21: a partition id reported as null and no leader router id at all: both null.
     sensor = node(16, {"0/53/1": 2, "0/53/8": [route(EXT, 0x7000, 28, 0, 0, 3, 2, True)], "0/53/9": None})
     wifi = node(20, {"0/49/65532": 1})  # a Wi-Fi node: no ThreadNetworkDiagnostics, left out
-    client = MatterClient("ws://matter-server.invalid/ws", None)  # never connected
-    client._nodes = {n.node_id: n for n in (leader, sensor, wifi)}  # what start_listening fills from the node list
-    matter = MockConfigEntry(domain="matter", state=ConfigEntryState.LOADED)
-    matter.add_to_hass(hass)
-    matter.runtime_data = SimpleNamespace(adapter=SimpleNamespace(matter_client=client))  # helpers.get_matter reads this
-    hass.config.components.add("matter")
+    matter = load_matter(hass, leader, sensor, wifi)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
@@ -89,4 +97,33 @@ async def test_11_21_thread_tables_from_the_real_client_model(hass, hass_ws_clie
     assert updated["times"]["neighbor_table"]["lo"] >= first_read["hi"]
     assert updated["times"]["route_table"] == first["times"]["route_table"]
     assert thread_tables.table_fingerprint(updated["neighbor_table"]) != thread_tables.table_fingerprint(first["neighbor_table"])
+    matter.mock_state(hass, ConfigEntryState.NOT_LOADED)  # nothing to unload at teardown
+
+
+async def test_38_a_record_takes_last_packets_and_the_told_lqi_from_the_real_client_model(hass, entry):
+    """The reception history reads the tables in process: what a sleepy device hears of a border router outside Matter
+    (average and last packet), and the LQI that border router told it, which no topology answer has."""
+    border = EXT + 4
+    sensor = node(16, {"0/53/1": 2, "0/53/7": [neighbour(border, 0xF000, 3, -27, -92, False)],
+                       "0/53/8": [route(border, 0xF000, 60, 0, 0, 3, 1, True)]})
+    matter = load_matter(hass, sensor)
+
+    @websocket_api.websocket_command({"type": "matter/network_topology", "refresh": bool})
+    @websocket_api.async_response
+    async def topology(hass, connection, msg):
+        nodes = [{"id": str(i), "node_id": i, "kind": kind, "network_type": "thread", "ext_pan_id": "aabbccdd",
+                  "ext_address": f"{address:016X}", "available": True if i else None}
+                 for i, kind, address in ((16, "matter", EXT + 1), (None, "border_router", border))]
+        nodes[1]["id"] = "br"
+        connection.send_result(msg["id"], {"collected_at": time.time() * 1000, "nodes": nodes, "connections": [
+            {"network": "thread", "source": "16", "target": "br", "target_to_source": None,
+             "source_to_target": {"strength": "strong", "lqi": 3, "rssi": -27}}]})
+
+    websocket_api.async_register_command(hass, topology)
+    history = recorder.get_history(hass)
+    await history.record(30, zigbee=False)
+    got = await history.run(history.files.records, "thread-aabbccdd", 0, time.time() + 60)
+    assert got["k"] == ["aa:bb:cc:dd:00:00:00:02", "aa:bb:cc:dd:00:00:00:05"]
+    assert got["records"][0]["e"] == [[0, 1, 3, -27, -92], [1, 0, 1]]
+    assert history.problems["thread"] is None
     matter.mock_state(hass, ConfigEntryState.NOT_LOADED)  # nothing to unload at teardown

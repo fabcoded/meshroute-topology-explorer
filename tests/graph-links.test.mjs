@@ -7,7 +7,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  BAND, DIM, LANE_GAP, STEM, STROKES, VALUE, laneGeometry, laneStyle, pillCentre, pillDistances, pillSize, stemGeometry, widthStep, WIDTHS,
+  BAND, DIM, LANE_GAP, STEM, STROKES, VALUE, laneDistance, laneGeometry, laneStyle, laneTouches, pillCentre, pillDistances, pillSize, stemGeometry, widthStep, WIDTHS,
 } from "../custom_components/meshroute_topology_explorer/frontend/graph/links.js";
 import { CLASSES, legendEntries, strokeOf, weightOf }
   from "../custom_components/meshroute_topology_explorer/frontend/engines/zigbee/lanes.js";
@@ -503,4 +503,17 @@ test("a focus lane lies above a third device on its line; a label there keeps of
     const over = Math.abs(x - up.x) * 2 < w + up.w && Math.abs(y - up.y) * 2 < 14 + up.height;
     assert.ok(!over || j < lastValue, `${name} does not cover the value 111`);
   }
+});
+
+test("#36 laneDistance and laneTouches: how near a label is to a lane, also past its ends and along an axis", () => {
+  const lane = { x0: 0, y0: 0, ux: 1, uy: 0, len: 100 };
+  assert.equal(laneDistance(lane, 50, 30), 30);
+  assert.equal(laneDistance(lane, 130, 40), 50, "past the end: to the end point (3-4-5)");
+  assert.equal(laneDistance(lane, -3, -4), 5);
+  assert.equal(laneTouches(lane, 50, 12, 20, 20), false);
+  assert.equal(laneTouches(lane, 50, 10, 20, 20), true, "an edge on the lane touches it");
+  assert.equal(laneTouches(lane, 120, 0, 20, 20), false, "beyond the end");
+  const diagonal = { x0: 0, y0: 0, ux: Math.SQRT1_2, uy: Math.SQRT1_2, len: 100 };
+  assert.equal(laneTouches(diagonal, 30, 10, 18, 18), false, "its bounding box would overlap, the line does not");
+  assert.equal(laneTouches(diagonal, 30, 10, 22, 22), true);
 });

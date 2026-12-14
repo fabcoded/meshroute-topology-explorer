@@ -10,6 +10,7 @@
 import { removedTables, withoutTables } from "../tests/derive.mjs";
 // The fake zigpy route records reuse the Zigbee engine's sources, also with bundle=1: they stand in for Home Assistant.
 import { fakeZigpyRoutes } from "../tests/zigpy-fake.mjs";
+import { threadHistory } from "../demo/thread-history.mjs";
 
 const q = new URLSearchParams(location.search);
 const flag = (key) => q.get(key) === "1";
@@ -347,25 +348,33 @@ if (q.get("pin") && byLabel(q.get("pin"))) initial.pins = { [byLabel(q.get("pin"
 const historyName = q.get("history") || "sample";
 const historyUrl = historyName === "sample" ? "../tests/fixtures/zha-history-sample.json"
   : historyName === "long" ? "../tests/fixtures/zha-history-sample-long.json"
-  : /^[A-Za-z0-9._-]+$/.test(historyName) && !["none", "off", "unsupported"].includes(historyName) ? `../captures/${historyName}.json` : null;
+  : /^[A-Za-z0-9._-]+$/.test(historyName) && !["none", "off", "unsupported", "old", "mixed"].includes(historyName) ? `../captures/${historyName}.json` : null;
 const historyFile = demoHouse ? demoHouse.demoHistory() : historyUrl ? await (await fetch(historyUrl)).json() : { k: [], records: [] };
+// Thread has its own records where the sample has tables (matter=routes, the demo house): demo/thread-history.mjs; a
+// real Matter capture reads the file history= names, like Zigbee.
+// history=old: all as written before the last packet was recorded (#38), history=mixed: those older than a day.
+const oldRecords = { old: 0, mixed: 86400 }[historyName];
+const threadRecords = routesSample ? threadHistory(routesSample, { now: Math.round(Date.now() / 1000) - 600,
+  ...(oldRecords === undefined ? {} : { oldUntil: Date.now() / 1000 - oldRecords }) }) : { k: [], records: [] };
 const historyTimes = historyFile.records.filter((r) => Number.isFinite(r.t)).map((r) => r.t);
 const historyNewest = historyTimes.length ? Math.max(...historyTimes) : 0;
 // Shifted once the newest record is older than 48 h, the shortest range: between 48 h and a week the default range
 // was empty and the smoke journey "pair window: Route, Mesh" found no Mesh switch (2026-11-09).
 const historyShift = historyTimes.length && Date.now() / 1000 - historyNewest > 2 * 86400 ? Math.round(Date.now() / 1000) - 6 * 3600 - historyNewest : 0;
 function historyRecords(msg) {
+  const thread = msg.network.startsWith("thread-") && !captureTopology;
+  const file = thread ? threadRecords : historyFile;
   let full = null;
   const out = [];
-  for (const r of historyFile.records) {
+  for (const r of file.records) {
     if (!Number.isFinite(r.t)) continue;
     if (r.e) full = r;
-    const t = r.t + historyShift;
+    const t = r.t + (thread ? 0 : historyShift);
     if (t < msg.since || t > msg.until) continue;
     // The first record of an answer is always a full one (spec 10.2).
     out.push(!out.length && !r.e && full ? { ...full, t } : { ...r, t });
   }
-  return { k: historyFile.k, records: out };
+  return { k: file.k, records: out };
 }
 const store = { settings: new Map(), observations: new Map() };
 if (q.get("network") === "thread" || captureTopology) store.settings.set("panel", { network: "thread" });
@@ -615,9 +624,10 @@ async function drive() {
   }
 }
 
-/** steps=click:<selector>;focus:<selector>;key:<Key>;wait:<ms>;width:<px>;note:<text> replays input inside the panel and records
- *  after each step which element has focus, what is selected and which tab is open, in body[data-log] (read it with
- *  the browser's --dump-dom). A synthetic Enter on a button clicks it, as a real key press would. */
+/** steps=click:<selector>;focus:<selector>;point:<0..1>;key:<Key>;wait:<ms>;width:<px>;note:<text>;labels:<kinds>
+ *  replays input inside the panel and records after each step which element has focus, what is selected and which tab
+ *  is open, in body[data-log] (read it with the browser's --dump-dom). A synthetic Enter on a button clicks it, as a
+ *  real key press would. */
 /** Bottom edges (px from the window top) of the status pill and the fit button, and the window height, for #4. */
 const edges = () => {
   const bottom = (node) => (node ? Math.round(node.getBoundingClientRect().bottom) : -1);
@@ -679,7 +689,18 @@ const slideoutState = () => {
 const network = () => (el._network ? `source ${el._network.source}; devices ${el._network.devices.length}` : "source -; devices -")
   + `; pill ${(el.shadowRoot.querySelector(".pill-line") || {}).textContent || "-"}`;
 
-/** One step of replay(): click, focus, width (#25), pill, key; wait and note do nothing here. */
+/** #39: in how many of the Direct link charts the cursor is drawn, and its values as the text below them. */
+const cursorState = (root) => `cursor ${root.querySelectorAll('.cursor[visibility="visible"]').length} of ${root.querySelectorAll(".cursor").length} `
+  + `(${(root.querySelector(".hist-readout") || {}).textContent || "-"})`;
+
+/** #36: the kinds of lines in the drawn labels of the selection's lanes ("avg,last,LQI"), or "-" without one. */
+const labelLines = () => {
+  const { paths } = (el._view && el._view.lastDraw) || {};
+  const lines = (paths ? paths.values : []).filter((v) => v.drawn).flatMap((v) => v.text.split("\n"));
+  return [...new Set(lines.map((line) => line.split(/\s/)[0]))].join(",") || "-";
+};
+
+/** One step of replay(): click, focus, width (#25), pill, point (#39), key; wait and note do nothing here. */
 function runStep(root, op, arg) {
   if (op === "click") root.querySelector(arg).click();
   else if (op === "focus") root.querySelector(arg).focus();
@@ -689,11 +710,24 @@ function runStep(root, op, arg) {
   } else if (op === "pill") { // pill:<hearer label>><sender label>: the card a click on that pair's pill opens (the canvas hit test is unit-tested)
     const [a, b] = arg.split(">").map((label) => el._network.devices.find((d) => d.label === label).id);
     el._view._emit("pill-click", { a, b, x: 300, y: 300 });
+  } else if (op === "point") { // point:<0..1>: the mouse over the Direct link charts at that share of their width (#39)
+    const box = root.querySelector(".hist-charts").getBoundingClientRect();
+    root.querySelector(".hist-chart:last-child").dispatchEvent(new PointerEvent("pointermove", { clientX: box.left + Number(arg) * box.width,
+      clientY: box.bottom - 40, pointerType: "mouse", bubbles: true, composed: true }));
   } else if (op === "key") {
     const target = root.activeElement || el;
     const handled = !target.dispatchEvent(new KeyboardEvent("keydown", { key: arg, bubbles: true, composed: true, cancelable: true }));
     if (!handled && (arg === "Enter" || arg === " ") && target.tagName === "BUTTON") target.click();
   }
+}
+
+/** How long replay() waits after a step: wait:<ms>; labels:<kinds> until the map's labels show these kinds of lines
+ *  (#36), at most 5 s, as a redraw is a frame away; any other step 150 ms. */
+async function settle(op, arg) {
+  if (op === "wait") return sleep(Number(arg));
+  if (op !== "labels") return sleep(150);
+  for (let waited = 0; labelLines() !== arg && waited < 5000; waited += 50) await sleep(50);
+  return undefined;
 }
 
 async function replay() {
@@ -708,21 +742,21 @@ async function replay() {
     const op = step.slice(0, at);
     const arg = step.slice(at + 1);
     runStep(root, op, arg);
-    await sleep(op === "wait" ? Number(arg) : 150);
+    await settle(op, arg);
     log.push(`${step} -> focus ${describe(root.activeElement)}; selected ${el._selected || "-"}; `
       + `left ${el._left.isOpen ? el._left.tab : "closed"}; right ${el._right.isOpen ? el._right.tab : "closed"}; `
       + `path ${location.pathname}; density ${el._settings && el._settings.settings.density}; `
       + `openDetailsOnSelect ${el._settings && el._settings.settings.openDetailsOnSelect}; `
       + `paths ${el._settings && el._settings.settings.paths}; view ${el._view && el._view.paths}; `
       + `history ${(root.querySelector(".htab.on") || {}).textContent || "closed"}; `
-      + `${slideoutState()}; `
+      + `${cursorState(root)}; ${slideoutState()}; `
       + `card ${root.querySelector(".pair-card") ? "open" : "closed"}; menu ${root.querySelector("#mte-pill-menu") ? "open" : "closed"}; `
       + `${network()}; networks ${root.querySelectorAll('[role="menuitemradio"]').length}; `
       + `zigbee-inputs ${[...root.querySelectorAll("input")].filter((n) => /-(paths|sourceRoute|heard|pathMode|color-)/.test(`${n.name} ${n.id}`)).length}; `
       + `greyed ${[...root.querySelectorAll('[role="menuitemradio"][aria-disabled="true"]')].map((n) => n.title).join(" / ") || "-"}; `
       + `message ${(root.querySelector(".message:not([hidden])") || {}).textContent || "-"}; `
       + `module ${panelModules()}; `
-      + `edges ${edges()}; routehops ${routeWidths()}; detailsbody ${detailsWidths()}; `
+      + `labels ${labelLines()}; edges ${edges()}; routehops ${routeWidths()}; detailsbody ${detailsWidths()}; `
       + `drawn ${el._view && el._view.lastDraw ? `${el._view.lastDraw.lanes} lanes ${JSON.stringify(el._view.lastDraw.classes)}` : "-"}`);
   }
   document.body.dataset.log = log.join(" | ");
