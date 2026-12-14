@@ -103,7 +103,8 @@ function legend(ctx, model) {
 function table(ctx, model) {
   const directions = [model.orange, model.blue];
   const grouped = directions.some(hasRssi);
-  const columns = (d) => VALUES.map(([name]) => name).filter((name) => name === "lqi" || has(d[name]));
+  const shown = new Map(directions.map((d) => [d, VALUES.map(([name]) => name).filter((name) => name === "lqi" || has(d[name]))]));
+  const columns = (d) => shown.get(d); // once per direction, not per row
   const th = (text, attrs = {}) => h("th", { text, ...attrs });
   const head = [h("tr", {}, th(ctx.t("history.lane_col_time"), { scope: "col", rowSpan: grouped ? 2 : 1 }),
     directions.map((d) => (grouped ? th(hears(ctx, d), { scope: "colgroup", colSpan: columns(d).length }) : th(hears(ctx, d), { scope: "col" }))))];

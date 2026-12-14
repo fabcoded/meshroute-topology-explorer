@@ -109,7 +109,8 @@ function pillSpots(lane, text, size, measure) {
   const all = [...(dists.length ? dists : [lane.len / 2]), ...strict, ...relaxed];
   const on = all.map((d) => pillCentre(lane, d));
   const out = w * Math.abs(lane.nx) + h * Math.abs(lane.ny); // the box's extent across the lane
-  const beside = [0.4, -0.4, 0.6, -0.6, 0.8, -0.8, 1, -1].map((k) => k * (out + 4))
+  // Beside the lane only for a label of several lines (Thread): a one-line value keeps its places of 0.3.1.
+  const beside = !text.includes("\n") ? [] : [0.4, -0.4, 0.6, -0.6, 0.8, -0.8, 1, -1].map((k) => k * (out + 4))
     .flatMap((k) => on.map(([x, y]) => [x + lane.nx * k, y + lane.ny * k]));
   return { w, h, spots: [...on, ...beside] };
 }

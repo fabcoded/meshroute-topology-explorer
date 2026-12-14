@@ -10,9 +10,10 @@ export function entryText(entry) {
     .map(([name, value]) => `${name} ${String(value).replace("-", "−")}`).join("\n") || "?";
 }
 
-/** Why what `device` hears can be in no record beyond the LQI it told others: "unread" where it is available and its
- *  neighbour table did not come with the snapshot (a border router outside Matter, a table not reported), else null. */
-export const noTable = (device) => (device.available && device.tableRead === false ? "unread" : null);
+/** Why what `device` hears can be in no record beyond the LQI it told others: "unread" where it is available, no
+ *  Matter device (a border router outside Matter, a node the Matter server cannot place) and no neighbour table of it
+ *  came with the snapshot, else null. A Matter device whose table merely lists nobody can be read (review of #38). */
+export const noTable = (device) => (device.available && device.matter === false && device.tableRead === false ? "unread" : null);
 
 /** A border router only Home Assistant's Thread integration lists (#20) has no reading the history records. */
 export const historyless = (device) => device.inTopology === false;

@@ -7476,9 +7476,10 @@ function entryText(entry) {
     .map(([name, value]) => `${name} ${String(value).replace("-", "−")}`).join("\n") || "?";
 }
 
-/** Why what `device` hears can be in no record beyond the LQI it told others: "unread" where it is available and its
- *  neighbour table did not come with the snapshot (a border router outside Matter, a table not reported), else null. */
-const noTable = (device) => (device.available && device.tableRead === false ? "unread" : null);
+/** Why what `device` hears can be in no record beyond the LQI it told others: "unread" where it is available, no
+ *  Matter device (a border router outside Matter, a node the Matter server cannot place) and no neighbour table of it
+ *  came with the snapshot, else null. A Matter device whose table merely lists nobody can be read (review of #38). */
+const noTable = (device) => (device.available && device.matter === false && device.tableRead === false ? "unread" : null);
 
 /** A border router only Home Assistant's Thread integration lists (#20) has no reading the history records. */
 const historyless = (device) => device.inTopology === false;
@@ -12036,7 +12037,8 @@ function pillSpots(lane, text, size, measure) {
   const all = [...(dists.length ? dists : [lane.len / 2]), ...strict, ...relaxed];
   const on = all.map((d) => pillCentre(lane, d));
   const out = w * Math.abs(lane.nx) + h * Math.abs(lane.ny); // the box's extent across the lane
-  const beside = [0.4, -0.4, 0.6, -0.6, 0.8, -0.8, 1, -1].map((k) => k * (out + 4))
+  // Beside the lane only for a label of several lines (Thread): a one-line value keeps its places of 0.3.1.
+  const beside = !text.includes("\n") ? [] : [0.4, -0.4, 0.6, -0.6, 0.8, -0.8, 1, -1].map((k) => k * (out + 4))
     .flatMap((k) => on.map(([x, y]) => [x + lane.nx * k, y + lane.ny * k]));
   return { w, h, spots: [...on, ...beside] };
 }
@@ -13117,7 +13119,8 @@ function legend(ctx, model) {
 function table(ctx, model) {
   const directions = [model.orange, model.blue];
   const grouped = directions.some(hasRssi);
-  const columns = (d) => VALUES.map(([name]) => name).filter((name) => name === "lqi" || has(d[name]));
+  const shown = new Map(directions.map((d) => [d, VALUES.map(([name]) => name).filter((name) => name === "lqi" || has(d[name]))]));
+  const columns = (d) => shown.get(d); // once per direction, not per row
   const th = (text, attrs = {}) => h("th", { text, ...attrs });
   const head = [h("tr", {}, th(ctx.t("history.lane_col_time"), { scope: "col", rowSpan: grouped ? 2 : 1 }),
     directions.map((d) => (grouped ? th(hears(ctx, d), { scope: "colgroup", colSpan: columns(d).length }) : th(hears(ctx, d), { scope: "col" }))))];

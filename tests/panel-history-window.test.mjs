@@ -348,6 +348,13 @@ test("#38: an empty direction says why: the receiver's table cannot be read, or 
   assert.match(legend(unheard), /hears Matter node 14: no values: no record of Matter node 15 hearing Matter node 14 in this window/);
 });
 
+test("#38: only a device outside Matter is called unreadable, not a Matter device whose table lists nobody", async () => {
+  const { noTable } = await import(`${F}engines/thread/history.js`);
+  assert.equal(noTable({ available: true, matter: false, tableRead: false }), "unread", "a border router outside Matter");
+  assert.equal(noTable({ available: true, matter: true, tableRead: false }), null, "a Matter router with an empty table");
+  assert.equal(noTable({ available: false, matter: false, tableRead: false }), null, "unavailable: nothing is said");
+});
+
 test("#38: the RSSI chart draws the average as a line and the last packet as hollow points, the table every value", async () => {
   const id = (label) => threadNet.devices.find((d) => d.label === label).id;
   const [lamp, border] = [id("Matter node 14"), id("OpenThread Border Router")];
