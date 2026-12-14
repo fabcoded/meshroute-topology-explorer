@@ -119,11 +119,12 @@ the integration therefore keeps a record of every link's reception, the routing 
     receiver.
   - **Route:** the hops as a Metro-Map or in place on the map (Mesh), with a time slider. Earlier routes stay as faded
     ghosts.
-  - **Direct link:** both directions of one link between two neighbours over time. A click on a reception pill in
-    the Route view opens it.
+  - **Direct link:** both directions of one link between two neighbours over time, with the values at the pointer (or
+    the arrow keys) beside the chart, or as a table. A click on a reception pill in the Route view opens it.
 - **48 h sparklines** in Details show how each neighbour's reception moved.
 - **Thread in the window:** Thread routes are shown on the map and in Details, but not recorded in the history yet
-  [later, #11]: the window shows the direct link and its neighbours per record.
+  [later, #11]: the window shows the direct link and its neighbours per record, with the
+  average, the last packet and the LQI of each direction.
 
 ![Timeline of Router 23 and the coordinator over 7 days: the route there changes twice (via Router 32, then over four hops, then three), the route back once, with the rank of the weakest hop below each route.](docs/images/history-timeline.png)
 
