@@ -350,7 +350,8 @@ const historyUrl = historyName === "sample" ? "../tests/fixtures/zha-history-sam
   : historyName === "long" ? "../tests/fixtures/zha-history-sample-long.json"
   : /^[A-Za-z0-9._-]+$/.test(historyName) && !["none", "off", "unsupported", "old", "mixed"].includes(historyName) ? `../captures/${historyName}.json` : null;
 const historyFile = demoHouse ? demoHouse.demoHistory() : historyUrl ? await (await fetch(historyUrl)).json() : { k: [], records: [] };
-// Thread has its own records where the sample has tables (matter=routes, the demo house): demo/thread-history.mjs;
+// Thread has its own records where the sample has tables (matter=routes, the demo house): demo/thread-history.mjs; a
+// real Matter capture reads the file history= names, like Zigbee.
 // history=old: all as written before the last packet was recorded (#38), history=mixed: those older than a day.
 const oldRecords = { old: 0, mixed: 86400 }[historyName];
 const threadRecords = routesSample ? threadHistory(routesSample, { now: Math.round(Date.now() / 1000) - 600,
@@ -361,7 +362,7 @@ const historyNewest = historyTimes.length ? Math.max(...historyTimes) : 0;
 // was empty and the smoke journey "pair window: Route, Mesh" found no Mesh switch (2026-11-09).
 const historyShift = historyTimes.length && Date.now() / 1000 - historyNewest > 2 * 86400 ? Math.round(Date.now() / 1000) - 6 * 3600 - historyNewest : 0;
 function historyRecords(msg) {
-  const thread = msg.network.startsWith("thread-");
+  const thread = msg.network.startsWith("thread-") && !captureTopology;
   const file = thread ? threadRecords : historyFile;
   let full = null;
   const out = [];
@@ -623,7 +624,7 @@ async function drive() {
   }
 }
 
-/** steps=click:<selector>;focus:<selector>;key:<Key>;wait:<ms>;width:<px>;note:<text> replays input inside the panel and records
+/** steps=click:<selector>;focus:<selector>;point:<0..1>;key:<Key>;wait:<ms>;width:<px>;note:<text> replays input inside the panel and records
  *  after each step which element has focus, what is selected and which tab is open, in body[data-log] (read it with
  *  the browser's --dump-dom). A synthetic Enter on a button clicks it, as a real key press would. */
 /** Bottom edges (px from the window top) of the status pill and the fit button, and the window height, for #4. */
@@ -687,7 +688,11 @@ const slideoutState = () => {
 const network = () => (el._network ? `source ${el._network.source}; devices ${el._network.devices.length}` : "source -; devices -")
   + `; pill ${(el.shadowRoot.querySelector(".pill-line") || {}).textContent || "-"}`;
 
-/** One step of replay(): click, focus, width (#25), pill, key; wait and note do nothing here. */
+/** #39: in how many of the Direct link charts the cursor is drawn, and its values as the text below them. */
+const cursorState = (root) => `cursor ${root.querySelectorAll('.cursor[visibility="visible"]').length} of ${root.querySelectorAll(".cursor").length} `
+  + `(${(root.querySelector(".hist-readout") || {}).textContent || "-"})`;
+
+/** One step of replay(): click, focus, width (#25), pill, point (#39), key; wait and note do nothing here. */
 function runStep(root, op, arg) {
   if (op === "click") root.querySelector(arg).click();
   else if (op === "focus") root.querySelector(arg).focus();
@@ -697,6 +702,10 @@ function runStep(root, op, arg) {
   } else if (op === "pill") { // pill:<hearer label>><sender label>: the card a click on that pair's pill opens (the canvas hit test is unit-tested)
     const [a, b] = arg.split(">").map((label) => el._network.devices.find((d) => d.label === label).id);
     el._view._emit("pill-click", { a, b, x: 300, y: 300 });
+  } else if (op === "point") { // point:<0..1>: the mouse over the Direct link charts at that share of their width (#39)
+    const box = root.querySelector(".hist-charts").getBoundingClientRect();
+    root.querySelector(".hist-chart:last-child").dispatchEvent(new PointerEvent("pointermove", { clientX: box.left + Number(arg) * box.width,
+      clientY: box.bottom - 40, pointerType: "mouse", bubbles: true, composed: true }));
   } else if (op === "key") {
     const target = root.activeElement || el;
     const handled = !target.dispatchEvent(new KeyboardEvent("keydown", { key: arg, bubbles: true, composed: true, cancelable: true }));
@@ -723,7 +732,7 @@ async function replay() {
       + `openDetailsOnSelect ${el._settings && el._settings.settings.openDetailsOnSelect}; `
       + `paths ${el._settings && el._settings.settings.paths}; view ${el._view && el._view.paths}; `
       + `history ${(root.querySelector(".htab.on") || {}).textContent || "closed"}; `
-      + `${slideoutState()}; `
+      + `${cursorState(root)}; ${slideoutState()}; `
       + `card ${root.querySelector(".pair-card") ? "open" : "closed"}; menu ${root.querySelector("#mte-pill-menu") ? "open" : "closed"}; `
       + `${network()}; networks ${root.querySelectorAll('[role="menuitemradio"]').length}; `
       + `zigbee-inputs ${[...root.querySelectorAll("input")].filter((n) => /-(paths|sourceRoute|heard|pathMode|color-)/.test(`${n.name} ${n.id}`)).length}; `

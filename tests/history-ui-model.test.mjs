@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { createLoader, rangesFor } from "../custom_components/meshroute_topology_explorer/frontend/ui/history-loader.js";
 import { columnOrder, metroLayout, meshLayout, nearestIndex, rangeStructure, routeAt } from "../custom_components/meshroute_topology_explorer/frontend/ui/history-route.js";
 import { directionModel, placeNotes } from "../custom_components/meshroute_topology_explorer/frontend/ui/history-timeline.js";
+import { placeChips } from "../custom_components/meshroute_topology_explorer/frontend/ui/history-cursor.js";
 import { laneModel } from "../custom_components/meshroute_topology_explorer/frontend/ui/history-lane.js";
 import { sparkModel } from "../custom_components/meshroute_topology_explorer/frontend/ui/history-sparkline.js";
 import { sliderModel } from "../custom_components/meshroute_topology_explorer/frontend/ui/history-route-view.js";
@@ -317,4 +318,20 @@ test("Route structure is fixed over the range: same stations and Mesh fit for ev
     for (const s of m.stations.filter((x) => x.dir === "there")) assert.equal(s.ghost, !onRoute.has(s.id), "faded = not on the current route");
     for (const l of m.links.filter((x) => x.ghost)) assert.ok(l.pointIndex < i, "ghosts are earlier routes only");
   });
+});
+
+test("#39 chips beside the cursor: inside the plot and clear of each other at every place, on their side where it has room", () => {
+  const plot = { left: 34, right: 292, top: 8, bottom: 98 }; // the RSSI chart at 300 px, the smallest
+  const texts = ["avg −100 dBm", "last −128 dBm"];
+  for (let x = plot.left; x <= plot.right; x += 3) {
+    for (const ys of [[8, 8, 8, 8], [98, 98, 98, 98], [20, 90, 21, 89], [50, 50, 50, 50]]) {
+      const chips = ys.map((y, i) => ({ text: texts[i % 2], side: i < 2 ? -1 : 1, y }));
+      const placed = placeChips(chips, { ...plot, x });
+      placed.forEach((c, i) => {
+        assert.ok(c.x >= plot.left && c.x + c.w <= plot.right && c.y - c.h / 2 >= plot.top && c.y + c.h / 2 <= plot.bottom, `x ${x}: inside`);
+        for (const o of placed.slice(i + 1)) assert.ok(c.side !== o.side || Math.abs(c.y - o.y) >= c.h, `x ${x}: apart`);
+      });
+      if (x > 160 && x < 170) assert.deepEqual(placed.map((c) => c.side), [-1, -1, 1, 1]);
+    }
+  }
 });

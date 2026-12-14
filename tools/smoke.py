@@ -122,6 +122,17 @@ TABLES_JOURNEYS = [
     ("#25 leaving the Details tab closes it", f"{TABLES}&select=Motion%20sensor&tables=1&steps=wait:300;click:[role=tab]:nth-child(2)",
      "1280,800", None, [r"slideout closed", r"left findings"]),
 ]
+# #39: the cursor of the Direct link charts (fields as in TABLES_JOURNEYS)
+VALUES = r"Lamp 1 hears Border router A: avg \u2212\d+ dBm, last \u2212\d+ dBm, LQI \d · Border router A hears Lamp 1: LQI 2"
+CURSOR_JOURNEYS = [
+    ("#39 cursor: mouse and keys move it in both charts, Esc removes it, then closes the window",
+     "network=thread&matter=routes&select=Lamp%201&pair=Border%20router%20A&htab=lane&steps=wait:300;point:0.5;"
+     "focus:.hist-charts;key:End;key:ArrowLeft;key:Escape;key:Escape", "1280,800", None,
+     [(0, r"cursor 0 of 2 "), (1, r"cursor 2 of 2 "), (3, rf"cursor 2 of 2 \([^)]*{VALUES}"), (4, r"cursor 2 of 2 "),
+      (5, r"cursor 0 of 2 \(-\).*; history Direct link|history Direct link; cursor 0 of 2 \(-\)"), r"history closed"]),
+    ("#39 cursor on a phone, Zigbee's one chart", PAIR.replace("&steps=wait:300", "&htab=lane&phone=1&steps=wait:300;point:0.98"), "390,844", None,
+     [r"cursor 1 of 1 \([^)]*hears Router \d+: LQI \d+ · "]),
+]
 # #4: a phone window with a system bar; the dev page pads the panel's container as Home Assistant does
 INSET_JOURNEYS = [
     ("#4 phone: pill and fit button clear of the system bar", f"inset={INSET}&steps=wait:300", "412,860"),
@@ -302,7 +313,7 @@ def main() -> int:
             failed += bool(problems or errors)
             print(f"{'FAIL' if problems or errors else 'ok  '} {name} ({time.monotonic() - started:.1f}s)"
                   + (f"\n     {problems or errors}" if problems or errors else ""))
-        for name, query, size, mode, patterns in TABLES_JOURNEYS:
+        for name, query, size, mode, patterns in TABLES_JOURNEYS + CURSOR_JOURNEYS:
             started = time.monotonic()
             lines, errors = journey_log(chrome, query, size)
             state = lines[-1]

@@ -44,14 +44,16 @@ export function laneChart(model, kind, ctx) {
   return chart;
 }
 
-/** The areas without records or without the link, named in the upper chart where the name fits. */
+/** The areas without records or without readings of the link, named in the upper chart where the name fits (a width
+ *  estimate of 5.6 px per letter at 11 px, with 4 px to each side). */
 function drawAreas({ el, kind, x, top, bottom }, model, { t }) {
   for (const r of model.regions) {
     const [x0, x1] = [x(r.from), x(r.to)];
     el.append(svg("rect", { x: x0, y: top, width: Math.max(0, x1 - x0), height: bottom - top, class: `region ${r.kind}` }));
-    if (kind !== "lqi" || x1 - x0 <= 60) continue;
+    const name = t(AREA_TEXT[r.kind]);
+    if (kind !== "lqi" || x1 - x0 < name.length * 5.6 + 8) continue;
     const atEnd = r.kind === "after_now";
-    el.append(text({ x: atEnd ? x1 - 4 : x0 + 4, y: top + 11, "text-anchor": atEnd ? "end" : "start" }, t(AREA_TEXT[r.kind])));
+    el.append(text({ x: atEnd ? x1 - 4 : x0 + 4, y: top + 11, "text-anchor": atEnd ? "end" : "start" }, name));
   }
 }
 

@@ -1205,9 +1205,9 @@ Code: `frontend/ui/history-*.js` (window, loader, host, partners, links, route, 
   ±30 d), the pill and its two nodes ringed in Route. Above the chart the strip: the route's nodes, the lane's two ringed
   with both directions in the chart's colours, and "way back, Nov 2 08:00: hop 2 of 3". One LQI axis (0 to 255; Thread 0
   to 3) for both directions, blue "Y hears X", orange "X hears Y"; where both have the same value the line alternates in both
-  colours; the clicked record dashed; "after now: no records" and
-  "lane not used yet" as areas; hover crosshair with the values of both directions as text below. From a Details row: the
-  last 48 h. A window of 40 records or more draws lines without points, except a value between two gaps.
+  colours; the clicked record dashed; "after now: no records",
+  "no record" (before the first one) and "no readings yet" (records, but none lists the link so far) as areas, named where
+  the name fits. From a Details row: the last 48 h. A window of 40 records or more draws lines without points, except a value between two gaps.
 - **Thread values in Direct link** (#38, board M43): RSSI in its own chart below, never a second axis: the average as a line,
   the last packet as hollow points on a fine dotted line. Chart, text and table always show every recorded value, whatever
   the map's switches (11) say, in the order avg, last, LQI ("avg −27 dBm, last −92 dBm, LQI 3"); "no value" for a record without one.
@@ -1217,6 +1217,14 @@ Code: `frontend/ui/history-*.js` (window, loader, host, partners, links, route, 
   caps; data, not the role), else "no record of X hearing Y in this window" (Zigbee: "X is an end device and keeps no
   neighbour table"). A direction of such an X that has LQI but no RSSI in the window says "X: LQI only, as Y was told it"
   (10.2).
+- **Cursor** (#39, board M43): one line through all charts of the tab at the record nearest to the pointer, a ring on each value
+  and the value beside it in its direction's colour (blue left, orange right; "LQI 3", "avg −27 dBm", "last −92 dBm"),
+  the time at the foot of the upper chart, the whole record as text below. At a chart's edge the values change sides,
+  and none covers another. A direction without a value in the record says "no value", once where both have none. Mouse: shows
+  while it points at a chart. Touch: a tap sets the cursor and it stays, a sideways drag moves it, a vertical drag
+  scrolls the page and leaves it alone. Keyboard: the charts are one stop and, for a screen reader, one slider over the
+  records whose value is the text below (set by keys only, so pointing does not make it talk); left and right step,
+  beginning at the newest record, Home and End jump, Esc removes the cursor and, without one, closes the window.
 - **Details** (9.2), "Heard by · hears": each row gets a 48 h sparkline (one grey series, the last point a dot) and "48 h
   min–max"; a click opens the window on the tab Direct link. Zigbee only.
 - **States:** not recorded ("Reception history is not recorded. Settings ↗", also instead of the sparklines), no records
@@ -1400,7 +1408,7 @@ so, and nothing stored is overwritten. After a lost connection they are read aga
 | Parsing | Tests feed addresses as `0x` and `0X` text, numbers and LQI as text; string comparison fails the suite. |
 | Fidelity | Rank correlation between drawn spring length and the reading's LQI over all readings ≤ −0.75 in every density, fixed seed. |
 | Click classes | Hops of a click in stage 2 drawn computed, by each lane's strongest class and by the selection's own tree (7.1): Router 13 1 of 82 and 20 of 82; End device 06 2 of 85 and 34 of 85; Router 11 0 of 82 and 9 of 82; the coordinator 0 of 96 (its trees take no discovery). The overview keeps 95 / 570 lanes, 19 computed only. Router 13 -> Router 21 (route discovery over Router 11): Router 11 -> Router 21 is drawn computed, Router 13 -> Router 11 a derived route (dash-dot, not computed), as Router 13 reaches Router 11 itself as a neighbour. |
-| Speed | Synthetic network of 300 devices and 3 000 readings settles (largest move < 0.5 px per step) within 5 s in Node, measured as the layout's own CPU time (process.cpuUsage) in a child process started with V8's `--single-threaded` flag (tests/layout-time.mjs), best of three runs of the same deterministic layout; about 0.9–1.2 s (Node 18.19 under WSL). 30 frames per second while panning on a mid-range laptop (debug mode shows the frame rate). A click in stage 2 on the sample stays under 100 ms of model time: process CPU time in a single-threaded child process (tests/click-time.mjs), so compiler and garbage-collector threads do not count, after two warm-up rounds of the four measured clicks, each the best of three fresh networks; slowest click 8–30 ms, median 14 ms of 7 runs (Node 18.19 under WSL). In the test process itself the same clicks read a median of 117 ms (one warm-up click) and up to 110 ms beside the other suites (two warm-up rounds). A click in the routing table takes under 6 ms; the backbone is computed once per network (about 20–70 ms wall on the sample). |
+| Speed | Synthetic network of 300 devices and 3 000 readings settles (largest move < 0.5 px per step) within 5 s in Node, measured as the layout's own CPU time (process.cpuUsage) in a child process started with V8's `--single-threaded` flag (tests/layout-time.mjs), best of three runs of the same deterministic layout; about 0.9–1.2 s (Node 18.19 under WSL). 30 frames per second while panning on a mid-range laptop (debug mode shows the frame rate). A click in stage 2 on the sample stays under 100 ms of model time: process CPU time in a single-threaded child process (tests/click-time.mjs), so compiler and garbage-collector threads do not count, after two warm-up rounds of the four measured clicks, each the best of three fresh networks; slowest click 8–30 ms, median 14 ms of 7 runs (Node 18.19 under WSL). In the test process itself the same clicks read a median of 117 ms (one warm-up click) and up to 110 ms beside the other suites (two warm-up rounds). A click in the routing table takes under 6 ms; the backbone is computed once per network (about 20–70 ms wall on the sample). The Direct link tab over 90 days (#39, tests/lane-time.mjs, same measure): under 100 ms for 540 records (Thread, every 4 hours), under 500 ms for 6 480 (ZHA scanning every 20 minutes), and a step of the cursor under 8 ms, half a frame; about 10, 135 and 1 ms (Node 22 under WSL). |
 | Calm default | Default view state shows only the elements listed in 9.1. |
 | Accessibility | Keyboard path to every device and value; hit areas ≥ 24 px; reduced motion honoured; 3:1 contrast of graphic elements. |
 | Tests | No device needed; each suite under a minute; fixtures anonymized. |

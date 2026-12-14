@@ -847,7 +847,7 @@ const FRAME_WIDTH = 1.1;
 const SELECTED_WIDTH = 2.2;
 /** Router strokes: two per side at 8 and 16, in gaps of 2.6, from the outer edge (round cap) inwards to 2.75. */
 const PIN_AT = [8, 16];
-const GAP$2 = 2.6;
+const GAP$3 = 2.6;
 const PIN_END = 2.75;
 const PIN_WIDTH = 1.2;
 /** Inner content scale about the centre; keeps 0.3 clear of the router strokes. */
@@ -1114,7 +1114,7 @@ function symbolLayers(parts, { selected = false, pinned = false } = {}) {
 function gappedFrame(c, r) {
   const e = GRID - c;
   const q = OUTER + OUTER_RADIUS; // where the corner arcs meet the straight sides, the same for every frame width
-  const [g1, g2] = PIN_AT.map((p) => [p - GAP$2 / 2, p + GAP$2 / 2]);
+  const [g1, g2] = PIN_AT.map((p) => [p - GAP$3 / 2, p + GAP$3 / 2]);
   const top = `M${q} ${c} H${g1[0]} M${g1[1]} ${c} H${g2[0]} M${g2[1]} ${c} H${GRID - q}`;
   const right = `A${r} ${r} 0 0 1 ${e} ${q} V${g1[0]} M${e} ${g1[1]} V${g2[0]} M${e} ${g2[1]} V${GRID - q}`;
   const bottom = `A${r} ${r} 0 0 1 ${GRID - q} ${e} H${g2[1]} M${g2[0]} ${e} H${g1[1]} M${g1[0]} ${e} H${q}`;
@@ -2828,7 +2828,7 @@ function springQuality$1(r) {
 
 /** Text for a reading's value on a lane, raw LQI: "0 (uncertain)" for 0 (spec 3.1; the panel passes its translation),
  *  "?" for no value or no entry. */
-function valueText$1(lqi, uncertain = "0 (uncertain)") {
+function valueText$2(lqi, uncertain = "0 (uncertain)") {
   if (lqi === 0) return uncertain;
   return typeof lqi === "number" && lqi > 0 ? String(lqi) : "?";
 }
@@ -2839,7 +2839,7 @@ function valueText$1(lqi, uncertain = "0 (uncertain)") {
  *  session, 2026-11-01). Texts: the panel's words. */
 function laneValue$1(dir, texts) {
   if (dir && dir.state === "implied") return dir.source === "parent" ? texts.parent : texts.route;
-  const text = valueText$1(dir ? dir.lqi : null, texts.uncertain);
+  const text = valueText$2(dir ? dir.lqi : null, texts.uncertain);
   return text === "?" ? unknownGlyph(dir && dir.reason) : text;
 }
 
@@ -4276,7 +4276,7 @@ function knownValue(cluster, attribute, direction, entityIds, states) {
 }
 
 /** A known value as text: "on" / "off" in the user's language, else the number with its unit. */
-function valueText(known, t) {
+function valueText$1(known, t) {
   if (!known) return null;
   if (known.kind === "onoff") return t(known.value ? "value.on" : "value.off");
   return known.unit ? `${known.value} ${known.unit}` : String(known.value);
@@ -4473,7 +4473,7 @@ function openClusterDialog(ctx) {
       const r = results.get(a.id);
       if (r) value.push(h("div", {}, ...resultNodes(r, t)));
       const k = own ? knownValue(cluster, a.id, direction, device.entities, states) : null;
-      if (k) value.push(h("div", {}, h("b", { text: valueText(k, t) }), " ", h("span", { class: "small muted", text: t("attr.per", { entity: k.entityId }) })));
+      if (k) value.push(h("div", {}, h("b", { text: valueText$1(k, t) }), " ", h("span", { class: "small muted", text: t("attr.per", { entity: k.entityId }) })));
       if (!value.length) value.push(h("span", { class: "muted", text: "—", title: own ? t("attr.dash") : t("attr.other_side") }));
       const sideText = t(a.side === "client" ? "attr.client" : "attr.server");
       // On a narrow screen type and side move under the name (styles.js), so the value keeps its column.
@@ -7477,11 +7477,11 @@ function entryOf(table, receiver, sender) {
   return m.get(`${receiver}|${sender}`) || null;
 }
 
-const GAP$1 = Object.freeze([null, null, null]);
+const GAP$2 = Object.freeze([null, null, null]);
 
 /** Points of one direction, one per record: [t, lqi, rssi, last], all three null for a record without the entry (a gap). */
 function points(snapshots, receiver, sender) {
-  return snapshots.map((s) => [s.t, ...((!s.empty && entryOf(s.table, receiver, sender)) || GAP$1)]);
+  return snapshots.map((s) => [s.t, ...((!s.empty && entryOf(s.table, receiver, sender)) || GAP$2)]);
 }
 
 /** Both directions of one lane over a window of the snapshots (`snapshots` as decodeRecords gives them):
@@ -11117,7 +11117,7 @@ const HISTORY_TEXTS = Object.freeze({
   "history.lane_clicked": "clicked: {lqi}, rank {pct} %",
   "history.lane_clicked_plain": "clicked: {lqi}",
   "history.lane_after_now": "after now: no records",
-  "history.lane_not_used": "direct link not used yet",
+  "history.lane_not_used": "no readings yet",
   "history.lane_axis_lqi": "LQI",
   "history.lane_axis_rssi": "RSSI (dBm)",
   "history.lane_table": "Show as table",
@@ -11126,6 +11126,8 @@ const HISTORY_TEXTS = Object.freeze({
   "history.lane_value_last": "last {v} dBm",
   "history.lane_value_lqi": "LQI {v}",
   "history.lane_no_value": "no value",
+  "history.cursor": "Values over time, one record per step",
+  "history.cursor_none": "no record chosen",
   "history.lane_key_rssi": "dBm: line = average, hollow points = last packet",
   "history.lane_told": "{name}: LQI only, as {other} was told it",
   "history.lane_no_values": "no values: no record of {name} hearing {other} in this window",
@@ -12034,7 +12036,7 @@ function tickText(tick, locale = "en", zone = undefined) {
 // the switch Metro-Map | Mesh, and the shared time slider with play and the record ticks. Runs in the browser.
 
 const GHOST_ALPHA = 0.45;
-const HEIGHT = 250;
+const HEIGHT$1 = 250;
 
 /** Draw a layout. sel: { dir, sender, hearer } of the clicked pill (ringed with its two nodes) or null. deviceOf(id):
  *  the device for a station's symbol. Returns the clickable pills [{ item, x, y, w, h }]. */
@@ -12164,7 +12166,7 @@ function createRouteView(ctx) {
   function redraw() {
     const route = ctx.getRoute(state.index);
     const width = Math.max(280, frame.clientWidth || 600);
-    const height = state.mode === "metro" ? HEIGHT : ctx.meshHeight();
+    const height = state.mode === "metro" ? HEIGHT$1 : ctx.meshHeight();
     const dpr = globalThis.devicePixelRatio || 1;
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
@@ -12390,6 +12392,120 @@ function renderTimeline(container, ctx) {
 }
 
 // SPDX-License-Identifier: MIT
+// The cursor of the Direct link charts (#39, spec 9.5, board M43): one line through every chart of the tab at one record,
+// a ring on each value there and a chip with the value beside it. This file holds where the chips go (placeChips, pure),
+// how the cursor is drawn (cursorLayer) and what moves it (bindCursor): mouse, touch, keyboard. What a chip says comes
+// from history-lane.js. Colours of text and chips come from the stylesheet, so they follow the theme. npm test
+
+const HEIGHT = 18;
+const GAP$1 = 2;
+/** From the line to a chip: clear of the ring (radius 5 and its outline). */
+const OFFSET = 8;
+/** Width of a chip for its text (11.5 px, semi-bold): an estimate, as nothing is laid out before it is drawn. */
+const widthOf = (text) => text.length * 6.6 + 12;
+
+/** Places for chips { text, side (-1 left of the line, 1 right), y (wanted centre) } beside the line at x inside the plot
+ *  { left, right, top, bottom }: each on its side, on the other one where its side has no room (the chart's edge), and
+ *  below one another where they would touch. Returns the chips with { x (left edge), y (centre), w, h }. */
+function placeChips(chips, { x, left, right, top, bottom }) {
+  const fits = (w, side) => (side > 0 ? x + OFFSET + w <= right : x - OFFSET - w >= left);
+  const placed = chips.map((chip) => {
+    const w = widthOf(chip.text);
+    const side = fits(w, chip.side) || !fits(w, -chip.side) ? chip.side : -chip.side;
+    return { ...chip, side, w, h: HEIGHT, x: side > 0 ? x + OFFSET : x - OFFSET - w };
+  });
+  for (const side of [-1, 1]) {
+    const column = placed.filter((chip) => chip.side === side).sort((a, b) => a.y - b.y);
+    let free = top + HEIGHT / 2;
+    for (const chip of column) { chip.y = Math.max(chip.y, free); free = chip.y + HEIGHT + GAP$1; }
+    let limit = bottom - HEIGHT / 2;
+    for (const chip of column.reverse()) { chip.y = Math.min(chip.y, limit); limit = chip.y - HEIGHT - GAP$1; }
+  }
+  return placed;
+}
+
+/** The cursor of one chart (history-lane-chart.js laneChart), hidden at first. show(t, marks): the line at time t and
+ *  per mark { text, color (null: neutral), side, value (null: no ring, the chip at the bottom) } its ring and chip;
+ *  hide(). */
+function cursorLayer(chart) {
+  const layer = svg("g", { class: "cursor", visibility: "hidden" });
+  chart.el.append(layer);
+  return {
+    hide() { layer.setAttribute("visibility", "hidden"); },
+    show(t, marks) {
+      const x = chart.x(t);
+      const at = (mark) => (mark.value === null ? chart.bottom : chart.y(mark.value));
+      const line = svg("line", { x1: x, x2: x, y1: chart.top, y2: chart.bottom });
+      // Equal values: the ring of the direction below shows around the upper one, as the points' rim does.
+      const rings = marks.filter((mark) => mark.value !== null).map((mark, i, drawn) => svg("circle", { cx: x, cy: at(mark),
+        r: drawn.slice(i + 1).some((other) => other.value === mark.value && other.color !== mark.color) ? 7.5 : 5, stroke: mark.color }));
+      const chips = placeChips(marks.map((mark) => ({ ...mark, y: at(mark) })), { ...chart, x }).map((chip) => {
+        const label = svg("text", { x: chip.x + chip.w / 2, y: chip.y + 4, "text-anchor": "middle" });
+        label.textContent = chip.text;
+        const group = svg("g", { class: chip.color ? "chip" : "chip plain" });
+        group.append(svg("rect", { x: chip.x, y: chip.y - chip.h / 2, width: chip.w, height: chip.h, rx: chip.h / 2,
+          ...(chip.color ? { stroke: chip.color } : {}) }), label);
+        return group;
+      });
+      layer.replaceChildren(line, ...rings, ...chips);
+      layer.setAttribute("visibility", "visible");
+    },
+  };
+}
+
+/** The record a key leads to from record `index` (null: no cursor yet) of `count`, or null for any other key. An arrow
+ *  starts at the newest record. */
+function recordOfKey(key, index, count) {
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[key];
+  if (key === "Home") return 0;
+  if (key === "End" || (step && index === null)) return count - 1;
+  return step ? Math.max(0, Math.min(count - 1, index + step)) : null;
+}
+
+/** Whether a touch drags sideways: a function of the pointer events since the finger went down, that says so from the
+ *  first clear step to the side on. The stylesheet's touch-action leaves vertical drags to the page, but the browser
+ *  still sends their first steps (Chromium), and a page that begins to scroll must not move the cursor. */
+function sidewaysDrag() {
+  let start = null;
+  let dragging = false;
+  return (e) => {
+    if (e.type === "pointerdown") { start = e; dragging = false; }
+    if (start && !dragging) {
+      const [dx, dy] = [Math.abs(e.clientX - start.clientX), Math.abs(e.clientY - start.clientY)];
+      dragging = dx >= 4 && dx > dy;
+    }
+    return dragging;
+  };
+}
+
+/** Let `el` (around the charts, focusable) move the cursor over `count` records: indexAt(clientX) names the record under
+ *  the pointer, onMove(index or null, byKey) draws it. A mouse shows the record it points at and takes the cursor with
+ *  it when it leaves. A finger sets it with a tap and drags it sideways, and it stays. Arrows step, Home and End jump,
+ *  Esc removes the cursor, and only without one it reaches the window. */
+function bindCursor(el, { count, indexAt, onMove }) {
+  let index = null;
+  const move = (to, byKey = false) => {
+    if (to === index) return;
+    index = to;
+    onMove(index, byKey);
+  };
+  const sideways = sidewaysDrag();
+  el.addEventListener("pointerdown", sideways);
+  el.addEventListener("pointermove", (e) => { if (e.pointerType !== "touch" || sideways(e)) move(indexAt(e.clientX)); });
+  el.addEventListener("click", (e) => move(indexAt(e.clientX)));
+  el.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch") move(null); });
+  el.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const away = e.key === "Escape" && index !== null;
+    const to = recordOfKey(e.key, index, count);
+    if (to === null && !away) return;
+    e.preventDefault();
+    e.stopPropagation();
+    move(to, true);
+  });
+}
+
+// SPDX-License-Identifier: MIT
 // The charts of the Direct link tab as SVG (spec 9.5, boards M36, M43): LQI over time, and below it for Thread the RSSI
 // over the same time, the average as a line and the last packet as hollow points on a fine dotted line; blue "Y hears X",
 // orange "X hears Y". Colours of text, grid and areas come from the stylesheet, so they follow the theme. npm test
@@ -12433,14 +12549,16 @@ function laneChart(model, kind, ctx) {
   return chart;
 }
 
-/** The areas without records or without the link, named in the upper chart where the name fits. */
+/** The areas without records or without readings of the link, named in the upper chart where the name fits (a width
+ *  estimate of 5.6 px per letter at 11 px, with 4 px to each side). */
 function drawAreas({ el, kind, x, top, bottom }, model, { t }) {
   for (const r of model.regions) {
     const [x0, x1] = [x(r.from), x(r.to)];
     el.append(svg("rect", { x: x0, y: top, width: Math.max(0, x1 - x0), height: bottom - top, class: `region ${r.kind}` }));
-    if (kind !== "lqi" || x1 - x0 <= 60) continue;
+    const name = t(AREA_TEXT[r.kind]);
+    if (kind !== "lqi" || x1 - x0 < name.length * 5.6 + 8) continue;
     const atEnd = r.kind === "after_now";
-    el.append(text({ x: atEnd ? x1 - 4 : x0 + 4, y: top + 11, "text-anchor": atEnd ? "end" : "start" }, t(AREA_TEXT[r.kind])));
+    el.append(text({ x: atEnd ? x1 - 4 : x0 + 4, y: top + 11, "text-anchor": atEnd ? "end" : "start" }, name));
   }
 }
 
@@ -12678,8 +12796,8 @@ function renderLegend(container, { t, theme, fill, roles, devices = [], links })
 
 // SPDX-License-Identifier: MIT
 // The Direct link tab (spec 9.5, boards M36, M35, M43): both directions of one lane over a window (blue "Y hears X",
-// orange "X hears Y") as charts (history-lane-chart.js) or as a table, the values at the pointer as text, and why a
-// direction has none. Above the charts the lane strip: the route the pill belonged to with the lane's two nodes ringed.
+// orange "X hears Y") as charts (history-lane-chart.js) with a cursor (history-cursor.js) and its values as text, or as a
+// table, and why a direction has none. Above the charts the lane strip: the route the pill belonged to with the lane's two nodes ringed.
 // Model pure, drawing as SVG and the legend's symbol swatches. npm test
 
 /** The lane window choices around a clicked record, as [key, half width in seconds]. */
@@ -12712,11 +12830,10 @@ function laneModel({ lane, now, firstRecord }) {
 
 const hasRssi = (direction) => has(direction.avg) || has(direction.last);
 
-/** A direction's values at record `i` as texts: "avg −27 dBm", "last −92 dBm", "LQI 3"; empty for a record without it. */
-function valueTexts(t, direction, i) {
-  return VALUES.map(([name]) => [name, direction[name][i][1]]).filter(([, v]) => v !== null)
-    .map(([name, v]) => t(`history.lane_value_${name}`, { v: String(v).replace("-", "−") }));
-}
+/** A direction's values at record `i` as [name, value], in the order of VALUES; empty for a record without any. */
+const valuesAt = (direction, i) => VALUES.map(([name]) => [name, direction[name][i][1]]).filter(([, v]) => v !== null);
+/** "avg −27 dBm", "last −92 dBm", "LQI 3". */
+const valueText = (t, name, v) => t(`history.lane_value_${name}`, { v: String(v).replace("-", "−") });
 
 /** The lane strip: the route's nodes in travel order, the lane's two nodes ringed with the two directions between them
  *  in the chart's colours. ids: the route's node ids (or just the two), lane: [x, y]. */
@@ -12787,35 +12904,50 @@ function table(ctx, model) {
   return h("div", { class: "scroll" }, h("table", { class: "hist-table" }, h("thead", {}, head), h("tbody", {}, rows)));
 }
 
-/** The charts with the values at the pointer as text below them, and the legend. */
-function charts(ctx, model) {
-  const { t } = ctx;
-  const readout = h("div", { class: "small hist-readout", "aria-live": "off" });
-  const opts = { t, theme: ctx.theme, width: Math.max(300, ctx.width || 600), lqiMax: ctx.lqiMax, now: ctx.now, clickedText: ctx.clickedText };
-  const list = [laneChart(model, "lqi", opts), ...([model.blue, model.orange].some(hasRssi) ? [laneChart(model, "rssi", opts)] : [])];
-  const show = (i) => {
-    if (i === null) { readout.replaceChildren(); return; }
-    const values = (d) => `${hears(ctx, d)}: ${valueTexts(t, d, i).join(", ") || t("history.lane_no_value")}`;
-    readout.replaceChildren(h("b", { text: timeText(model.records[i].t, t.formatLocale, ctx.zone) }), ` · ${values(model.orange)} · ${values(model.blue)}`);
-  };
-  for (const chart of list) hover(chart, model, show);
-  return [h("div", { class: "hist-charts" }, list.map((c) => c.el)), readout, legend(ctx, model)];
+/** What the cursor shows at record `i` in the chart of `kind`: per direction the chart's values, blue left of the line,
+ *  orange right of it; in the upper chart also the time, and "no value" for a direction without any, once for both. */
+function cursorMarks(ctx, model, kind, i) {
+  const colors = directionColors(ctx.theme);
+  const marks = [[model.blue, colors.there, -1], [model.orange, colors.back, 1]].flatMap(([direction, color, side]) => valuesAt(direction, i)
+    .filter(([name]) => (name === "lqi") === (kind === "lqi")).map(([name, value]) => ({ value, text: valueText(ctx.t, name, value), color, side })));
+  if (kind !== "lqi") return marks;
+  const [blue, orange] = [model.blue, model.orange].map((direction) => valuesAt(direction, i).length > 0);
+  const none = { value: null, text: ctx.t("history.lane_no_value") };
+  if (!blue && !orange) marks.push({ ...none, color: null, side: -1 });
+  else if (!blue) marks.push({ ...none, color: colors.there, side: -1 });
+  else if (!orange) marks.push({ ...none, color: colors.back, side: 1 });
+  return [...marks, { value: null, text: timeText(model.records[i].t, ctx.t.formatLocale, ctx.zone), color: null, side: 1 }];
 }
 
-/** The crosshair of one chart: the line at the record nearest to the pointer. */
-function hover({ el, x, left, right, top, bottom, width }, model, show) {
-  const cross = svg("line", { y1: top, y2: bottom, class: "cross", visibility: "hidden" });
-  el.append(cross);
-  el.addEventListener("pointermove", (e) => {
-    const box = el.getBoundingClientRect();
-    const at = (((e.clientX - box.left) * width) / Math.max(1, box.width) - left) / (right - left);
-    const i = nearestIndex(model.records, model.from + at * (model.to - model.from));
-    if (i < 0) return;
-    const cx = x(model.records[i].t);
-    cross.setAttribute("x1", cx); cross.setAttribute("x2", cx); cross.setAttribute("visibility", "visible");
-    show(i);
-  });
-  el.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); show(null); });
+/** The charts, one cursor through them (history-cursor.js), the values at the cursor as text below, and the legend. For
+ *  a screen reader the charts are one slider over the records; its value is that text, set when a key moved it. */
+function charts(ctx, model) {
+  const { t } = ctx;
+  const opts = { t, theme: ctx.theme, width: Math.max(300, ctx.width || 600), lqiMax: ctx.lqiMax, now: ctx.now, clickedText: ctx.clickedText };
+  const list = [laneChart(model, "lqi", opts), ...([model.blue, model.orange].some(hasRssi) ? [laneChart(model, "rssi", opts)] : [])];
+  const layers = list.map(cursorLayer);
+  const readout = h("div", { class: "small hist-readout" });
+  const newest = model.records.length - 1;
+  const box = h("div", { class: "hist-charts", role: "slider", tabIndex: 0, "aria-label": t("history.cursor"), "aria-valuemin": 0,
+    "aria-valuemax": newest, "aria-valuenow": newest, "aria-valuetext": t("history.cursor_none") }, list.map((c) => c.el));
+  const indexAt = (clientX) => {
+    const [{ el, left, right, width }] = list;
+    const { left: edge, width: shown } = el.getBoundingClientRect();
+    const part = (((clientX - edge) * width) / Math.max(1, shown) - left) / (right - left);
+    return nearestIndex(model.records, model.from + part * (model.to - model.from));
+  };
+  const onMove = (i, byKey) => {
+    const values = (d) => `${hears(ctx, d)}: ${valuesAt(d, i).map(([name, v]) => valueText(t, name, v)).join(", ") || t("history.lane_no_value")}`;
+    if (i === null) { readout.replaceChildren(); layers.forEach((layer) => layer.hide()); } else {
+      readout.replaceChildren(h("b", { text: timeText(model.records[i].t, t.formatLocale, ctx.zone) }), ` · ${values(model.orange)} · ${values(model.blue)}`);
+      layers.forEach((layer, at) => layer.show(model.records[i].t, cursorMarks(ctx, model, list[at].kind, i)));
+    }
+    if (!byKey && i !== null) return;
+    box.setAttribute("aria-valuenow", i ?? newest);
+    box.setAttribute("aria-valuetext", i === null ? t("history.cursor_none") : readout.textContent);
+  };
+  bindCursor(box, { count: model.records.length, indexAt, onMove });
+  return [box, readout, legend(ctx, model)];
 }
 
 /** The tab. ctx: { t, theme, lane (history.lane), lqiMax, noTable(device), deviceOf, labelOf, now, firstRecord, ids (route nodes), context,
@@ -14949,7 +15081,14 @@ dialog.history-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .hist-chart .region { fill: color-mix(in srgb, var(--mte-fg) 8%, transparent); }
 .hist-chart .clicked { stroke: var(--mte-fg); stroke-dasharray: 4 3; }
 .hist-chart .now { stroke: var(--mte-muted); }
-.hist-chart .cross { stroke: var(--mte-fg); opacity: 0.45; }
+/* The cursor (#39): a finger drags it sideways, vertical drags scroll the page. */
+.hist-charts { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.cursor { pointer-events: none; }
+.cursor line { stroke: var(--mte-fg); stroke-width: 1.2; }
+.cursor circle { fill: var(--mte-card); stroke-width: 2.5; }
+.cursor rect { fill: var(--mte-card); stroke-width: 2; }
+.cursor .plain rect { stroke: var(--mte-muted); stroke-width: 1; }
+.cursor text { fill: var(--mte-fg); font-size: 11.5px; font-weight: 600; }
 .hist-chart .line { fill: none; stroke-width: 1.6; }
 .hist-chart .line.last { stroke-width: 1.2; stroke-dasharray: 1.5 4; stroke-linecap: round; }
 .hist-chart .line.same { stroke-dasharray: 7 7; }

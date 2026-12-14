@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 // The Direct link tab (spec 9.5, boards M36, M35, M43): both directions of one lane over a window (blue "Y hears X",
-// orange "X hears Y") as charts (history-lane-chart.js) or as a table, the values at the pointer as text, and why a
-// direction has none. Above the charts the lane strip: the route the pill belonged to with the lane's two nodes ringed.
+// orange "X hears Y") as charts (history-lane-chart.js) with a cursor (history-cursor.js) and its values as text, or as a
+// table, and why a direction has none. Above the charts the lane strip: the route the pill belonged to with the lane's two nodes ringed.
 // Model pure, drawing as SVG and the legend's symbol swatches. npm test
 import { h, svg } from "./dom.js";
 import { directionColors, timeText } from "./history-chart.js";
+import { bindCursor, cursorLayer } from "./history-cursor.js";
 import { laneChart } from "./history-lane-chart.js";
 import { nearestIndex } from "./history-route.js";
 import { symbolSwatch } from "./legend-tab.js";
@@ -39,11 +40,10 @@ export function laneModel({ lane, now, firstRecord }) {
 
 const hasRssi = (direction) => has(direction.avg) || has(direction.last);
 
-/** A direction's values at record `i` as texts: "avg −27 dBm", "last −92 dBm", "LQI 3"; empty for a record without it. */
-function valueTexts(t, direction, i) {
-  return VALUES.map(([name]) => [name, direction[name][i][1]]).filter(([, v]) => v !== null)
-    .map(([name, v]) => t(`history.lane_value_${name}`, { v: String(v).replace("-", "−") }));
-}
+/** A direction's values at record `i` as [name, value], in the order of VALUES; empty for a record without any. */
+const valuesAt = (direction, i) => VALUES.map(([name]) => [name, direction[name][i][1]]).filter(([, v]) => v !== null);
+/** "avg −27 dBm", "last −92 dBm", "LQI 3". */
+const valueText = (t, name, v) => t(`history.lane_value_${name}`, { v: String(v).replace("-", "−") });
 
 /** The lane strip: the route's nodes in travel order, the lane's two nodes ringed with the two directions between them
  *  in the chart's colours. ids: the route's node ids (or just the two), lane: [x, y]. */
@@ -114,35 +114,50 @@ function table(ctx, model) {
   return h("div", { class: "scroll" }, h("table", { class: "hist-table" }, h("thead", {}, head), h("tbody", {}, rows)));
 }
 
-/** The charts with the values at the pointer as text below them, and the legend. */
-function charts(ctx, model) {
-  const { t } = ctx;
-  const readout = h("div", { class: "small hist-readout", "aria-live": "off" });
-  const opts = { t, theme: ctx.theme, width: Math.max(300, ctx.width || 600), lqiMax: ctx.lqiMax, now: ctx.now, clickedText: ctx.clickedText };
-  const list = [laneChart(model, "lqi", opts), ...([model.blue, model.orange].some(hasRssi) ? [laneChart(model, "rssi", opts)] : [])];
-  const show = (i) => {
-    if (i === null) { readout.replaceChildren(); return; }
-    const values = (d) => `${hears(ctx, d)}: ${valueTexts(t, d, i).join(", ") || t("history.lane_no_value")}`;
-    readout.replaceChildren(h("b", { text: timeText(model.records[i].t, t.formatLocale, ctx.zone) }), ` · ${values(model.orange)} · ${values(model.blue)}`);
-  };
-  for (const chart of list) hover(chart, model, show);
-  return [h("div", { class: "hist-charts" }, list.map((c) => c.el)), readout, legend(ctx, model)];
+/** What the cursor shows at record `i` in the chart of `kind`: per direction the chart's values, blue left of the line,
+ *  orange right of it; in the upper chart also the time, and "no value" for a direction without any, once for both. */
+function cursorMarks(ctx, model, kind, i) {
+  const colors = directionColors(ctx.theme);
+  const marks = [[model.blue, colors.there, -1], [model.orange, colors.back, 1]].flatMap(([direction, color, side]) => valuesAt(direction, i)
+    .filter(([name]) => (name === "lqi") === (kind === "lqi")).map(([name, value]) => ({ value, text: valueText(ctx.t, name, value), color, side })));
+  if (kind !== "lqi") return marks;
+  const [blue, orange] = [model.blue, model.orange].map((direction) => valuesAt(direction, i).length > 0);
+  const none = { value: null, text: ctx.t("history.lane_no_value") };
+  if (!blue && !orange) marks.push({ ...none, color: null, side: -1 });
+  else if (!blue) marks.push({ ...none, color: colors.there, side: -1 });
+  else if (!orange) marks.push({ ...none, color: colors.back, side: 1 });
+  return [...marks, { value: null, text: timeText(model.records[i].t, ctx.t.formatLocale, ctx.zone), color: null, side: 1 }];
 }
 
-/** The crosshair of one chart: the line at the record nearest to the pointer. */
-function hover({ el, x, left, right, top, bottom, width }, model, show) {
-  const cross = svg("line", { y1: top, y2: bottom, class: "cross", visibility: "hidden" });
-  el.append(cross);
-  el.addEventListener("pointermove", (e) => {
-    const box = el.getBoundingClientRect();
-    const at = (((e.clientX - box.left) * width) / Math.max(1, box.width) - left) / (right - left);
-    const i = nearestIndex(model.records, model.from + at * (model.to - model.from));
-    if (i < 0) return;
-    const cx = x(model.records[i].t);
-    cross.setAttribute("x1", cx); cross.setAttribute("x2", cx); cross.setAttribute("visibility", "visible");
-    show(i);
-  });
-  el.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); show(null); });
+/** The charts, one cursor through them (history-cursor.js), the values at the cursor as text below, and the legend. For
+ *  a screen reader the charts are one slider over the records; its value is that text, set when a key moved it. */
+function charts(ctx, model) {
+  const { t } = ctx;
+  const opts = { t, theme: ctx.theme, width: Math.max(300, ctx.width || 600), lqiMax: ctx.lqiMax, now: ctx.now, clickedText: ctx.clickedText };
+  const list = [laneChart(model, "lqi", opts), ...([model.blue, model.orange].some(hasRssi) ? [laneChart(model, "rssi", opts)] : [])];
+  const layers = list.map(cursorLayer);
+  const readout = h("div", { class: "small hist-readout" });
+  const newest = model.records.length - 1;
+  const box = h("div", { class: "hist-charts", role: "slider", tabIndex: 0, "aria-label": t("history.cursor"), "aria-valuemin": 0,
+    "aria-valuemax": newest, "aria-valuenow": newest, "aria-valuetext": t("history.cursor_none") }, list.map((c) => c.el));
+  const indexAt = (clientX) => {
+    const [{ el, left, right, width }] = list;
+    const { left: edge, width: shown } = el.getBoundingClientRect();
+    const part = (((clientX - edge) * width) / Math.max(1, shown) - left) / (right - left);
+    return nearestIndex(model.records, model.from + part * (model.to - model.from));
+  };
+  const onMove = (i, byKey) => {
+    const values = (d) => `${hears(ctx, d)}: ${valuesAt(d, i).map(([name, v]) => valueText(t, name, v)).join(", ") || t("history.lane_no_value")}`;
+    if (i === null) { readout.replaceChildren(); layers.forEach((layer) => layer.hide()); } else {
+      readout.replaceChildren(h("b", { text: timeText(model.records[i].t, t.formatLocale, ctx.zone) }), ` · ${values(model.orange)} · ${values(model.blue)}`);
+      layers.forEach((layer, at) => layer.show(model.records[i].t, cursorMarks(ctx, model, list[at].kind, i)));
+    }
+    if (!byKey && i !== null) return;
+    box.setAttribute("aria-valuenow", i ?? newest);
+    box.setAttribute("aria-valuetext", i === null ? t("history.cursor_none") : readout.textContent);
+  };
+  bindCursor(box, { count: model.records.length, indexAt, onMove });
+  return [box, readout, legend(ctx, model)];
 }
 
 /** The tab. ctx: { t, theme, lane (history.lane), lqiMax, noTable(device), deviceOf, labelOf, now, firstRecord, ids (route nodes), context,

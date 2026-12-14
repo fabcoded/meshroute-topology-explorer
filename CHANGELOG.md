@@ -8,6 +8,10 @@
   direction is no longer empty. The "Direct link" tab draws the average as a line and the last packet as hollow points,
   its table lists all values, and a direction without values says why. Records written before stay readable and have no
   last packet. No radio traffic. Needs a restart of Home Assistant.
+- **One cursor through both charts of "Direct link"** (#39): pointing at a chart marks the nearest record in all of them and
+  shows its time and values beside the line. A tap holds the cursor on a phone, the arrow keys, Home, End and Esc
+  work, and a screen reader reads the values. "direct link not used yet" is now "no readings yet", which is all the records
+  say. Frontend only.
 - **Direct link history names the right direction** (#40): the text under the charts and the table had the two
   directions the wrong way round (Zigbee and Thread, since 0.2.0); the legend and the colours were right. Frontend only.
 

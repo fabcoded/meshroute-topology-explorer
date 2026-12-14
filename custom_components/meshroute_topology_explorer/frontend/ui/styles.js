@@ -563,7 +563,14 @@ dialog.history-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .hist-chart .region { fill: color-mix(in srgb, var(--mte-fg) 8%, transparent); }
 .hist-chart .clicked { stroke: var(--mte-fg); stroke-dasharray: 4 3; }
 .hist-chart .now { stroke: var(--mte-muted); }
-.hist-chart .cross { stroke: var(--mte-fg); opacity: 0.45; }
+/* The cursor (#39): a finger drags it sideways, vertical drags scroll the page. */
+.hist-charts { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.cursor { pointer-events: none; }
+.cursor line { stroke: var(--mte-fg); stroke-width: 1.2; }
+.cursor circle { fill: var(--mte-card); stroke-width: 2.5; }
+.cursor rect { fill: var(--mte-card); stroke-width: 2; }
+.cursor .plain rect { stroke: var(--mte-muted); stroke-width: 1; }
+.cursor text { fill: var(--mte-fg); font-size: 11.5px; font-weight: 600; }
 .hist-chart .line { fill: none; stroke-width: 1.6; }
 .hist-chart .line.last { stroke-width: 1.2; stroke-dasharray: 1.5 4; stroke-linecap: round; }
 .hist-chart .line.same { stroke-dasharray: 7 7; }
